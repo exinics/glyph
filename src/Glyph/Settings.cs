@@ -28,6 +28,9 @@ internal sealed class AppSettings
     [Category("Glyph"), DisplayName("Windows taskbar"), Description("keep = leave it as it is. autohide = hide it until the mouse touches the screen edge. hide = hide it completely (Glyph's bar replaces it; the Start menu still opens with the Win key). Restored when Glyph quits."), Glyph.Options.Choices("keep", "autohide", "hide"), TypeConverter(typeof(ChoicesConverter))]
     public string Taskbar { get; set; } = "keep";
 
+    [Category("Glyph"), DisplayName("Hide taskbar on"), Description("With Windows taskbar = hide and several screens: bar = only on the screens that show a Glyph bar (the other screens keep Windows' taskbar as it is), every = on every screen. For a taskbar on the other screens, Windows' \"Show my taskbar on all displays\" must be on (Settings > Personalisation > Taskbar > Taskbar behaviours). Windows keeps the hidden taskbar's strip free on its screen while another one shows: a bar on the same edge (usually the bottom) moves into it."), Glyph.Options.Choices("bar", "every"), TypeConverter(typeof(ChoicesConverter))]
+    public string TaskbarScreens { get; set; } = "bar";
+
     [Category("Glyph"), DisplayName("Theme sync"), Description("Let themes change Windows Terminal's colours and Windows' accent colour and dark mode (each theme's [sync] says what). Off = put all of it back as it was.")]
     public bool ThemeSync { get; set; } = true;
 

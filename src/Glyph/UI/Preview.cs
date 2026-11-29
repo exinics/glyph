@@ -129,6 +129,7 @@ internal sealed class Preview : IDisposable
                 if (m.X > -1e5f) m = new PointF(m.X * vs, m.Y * vs);
                 var atlas = desk.Atlas!;
                 comp.Env.Canvas = desk.Canvas;
+                comp.Env.Editing = true;   // empty widgets show a placeholder here
                 comp.UpdateHover(m.X, m.Y, m.X > -1e5f);   // hover looks and hover tweens (only with Animate on)
                 comp.Compose(W, H, atlas.CellW, atlas.CellH, (float)time, dt, m.X, m.Y, area);
                 desk.Draw(comp.Grid, comp.Effects, (float)time, comp.ClearColor, comp.HasBackdrop ? comp.Scaled(comp.DrawBackdrop) : null, comp.HasVectorLayer ? comp.Scaled(comp.DrawWidgets) : null);
@@ -137,7 +138,26 @@ internal sealed class Preview : IDisposable
                 lock (target) desk.ReadBackInto(target);
                 foreach (var w in comp.Widgets)
                 {
-                    if (w.Bounds.IsEmpty) continue;
+                    if (w.Bounds.IsEmpty)
+                    {
+                        // nothing to show right now (and not a panel, which draws its own placeholder here): outline
+                        // where it sits, so it can still be picked, moved and deleted
+                        if (w.Opt == null) continue;
+                        var r = Glyph.Widgets.Widget.PlaceholderFor(w.Opt, comp.Env.Area);
+                        info.Widgets.Add((w.FileIndex, r, w.Opt.Type));
+                        info.Parts.Add((w.FileIndex, new Glyph.Widgets.Part("Box", r, new[] { "Placement", "Box", "Link", "*own" }, "Frame")));
+                        lock (target)
+                            using (var g = Graphics.FromImage(target))
+                            using (var pen = new Pen(Color.FromArgb(200, 200, 200, 200), Math.Max(1, vs)) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })
+                            using (var f = new Font("Segoe UI", 10 * vs, GraphicsUnit.Pixel))
+                            {
+                                var dr = new RectangleF(r.X * vs, r.Y * vs, r.Width * vs, r.Height * vs);
+                                using (var fill = new SolidBrush(Color.FromArgb(70, 0, 0, 0))) g.FillRectangle(fill, dr);
+                                g.DrawRectangle(pen, dr.X, dr.Y, dr.Width, dr.Height);
+                                g.DrawString($"{w.Opt.Type}{(w.Opt.Name.Length > 0 ? "  ·  " + w.Opt.Name : "")}\nnothing to show right now", f, Brushes.White, new RectangleF(dr.X + 8 * vs, dr.Y + 6 * vs, Math.Max(10, dr.Width - 16 * vs), Math.Max(10, dr.Height - 12 * vs)));
+                            }
+                        continue;
+                    }
                     info.Widgets.Add((w.FileIndex, w.Bounds, w.GetType().Name.Replace("Widget", "").ToLowerInvariant()));
                     try { foreach (var pt in w.Parts()) if (!pt.Rect.IsEmpty) info.Parts.Add((w.FileIndex, pt)); } catch { }
                 }

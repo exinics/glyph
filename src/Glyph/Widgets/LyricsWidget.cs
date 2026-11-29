@@ -53,6 +53,7 @@ internal sealed class LyricsWidget : PanelWidget, IOwnRate
     bool moving;
 
     public override bool Animated => base.Animated || moving;
+    protected override string EmptyHint => "the words show here while a song with lyrics plays";
     public bool OwnRate => moving && !base.Animated;
     public int Fps => o.Fps;
 

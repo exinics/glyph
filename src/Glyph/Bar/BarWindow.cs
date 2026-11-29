@@ -88,7 +88,31 @@ internal sealed class BarWindow : NativeWindow, IDisposable
             "right" => new Native.RECT { Left = screen.Right - total, Right = screen.Right, Top = screen.Top, Bottom = screen.Bottom },
             _ => new Native.RECT { Left = screen.Left, Right = screen.Right, Top = screen.Top, Bottom = screen.Top + total },
         };
-        if (O.ReserveSpace)
+        // Windows' taskbar hidden on this screen but still keeping its strip (another screen keeps its taskbar, so
+        // auto-hide stays off): a bar on the same edge sits in that strip and reserves only what it needs beyond it
+        if (O.ReserveSpace && Glyph.Desktop.Taskbar.HiddenStrip(screen) is Rectangle tb && EdgeOf(tb) == pos)
+        {
+            int taken = pos is "left" or "right" ? tb.Width : tb.Height;
+            int extra = total - taken;
+            if (extra > 0)
+            {
+                var abd = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>(), hWnd = Handle, uCallbackMessage = CallbackMsg };
+                if (!registered) { SHAppBarMessage(ABM_NEW, ref abd); registered = true; }
+                abd.uEdge = pos switch { "bottom" => ABE_BOTTOM, "left" => ABE_LEFT, "right" => ABE_RIGHT, _ => ABE_TOP };
+                abd.rc = strip;
+                SHAppBarMessage(ABM_QUERYPOS, ref abd);
+                switch (pos)
+                {
+                    case "bottom": abd.rc.Top = abd.rc.Bottom - extra; break;
+                    case "left": abd.rc.Right = abd.rc.Left + extra; break;
+                    case "right": abd.rc.Left = abd.rc.Right - extra; break;
+                    default: abd.rc.Bottom = abd.rc.Top + extra; break;
+                }
+                SHAppBarMessage(ABM_SETPOS, ref abd);
+            }
+            else if (registered) Unregister();
+        }
+        else if (O.ReserveSpace)
         {
             var abd = new APPBARDATA { cbSize = Marshal.SizeOf<APPBARDATA>(), hWnd = Handle, uCallbackMessage = CallbackMsg };
             if (!registered) { SHAppBarMessage(ABM_NEW, ref abd); registered = true; }
@@ -108,6 +132,14 @@ internal sealed class BarWindow : NativeWindow, IDisposable
         var r = new Native.RECT { Left = strip.Left + margin, Right = strip.Right - margin, Top = strip.Top + margin, Bottom = strip.Bottom - margin };
         SetWindowPos(Handle, (IntPtr)(-1) /* HWND_TOPMOST */, r.Left, r.Top, r.Width, r.Height, 0x0010 /* NOACTIVATE */);
         lock (gate) { rect = r; generation++; }
+    }
+
+    /// Which edge of the screen a strip (Windows' taskbar) runs along.
+    string EdgeOf(Rectangle r)
+    {
+        bool wide = r.Width >= r.Height;
+        if (wide) return Math.Abs(r.Bottom - screen.Bottom) <= Math.Abs(r.Top - screen.Top) ? "bottom" : "top";
+        return Math.Abs(r.Left - screen.Left) <= Math.Abs(r.Right - screen.Right) ? "left" : "right";
     }
 
     void Unregister()

@@ -38,6 +38,19 @@ internal abstract class PanelWidget : Widget
     /// The contents, or null to hide the panel.
     protected abstract ColEl? Build(WidgetEnv e);
 
+    /// On the Design page, said in a widget's placeholder when it has nothing to show now.
+    protected virtual string EmptyHint => "nothing to show right now";
+
+    /// What the Design page shows for a widget with nothing to show (else it couldn't be picked or deleted).
+    ColEl Placeholder() => new()
+    {
+        Items =
+        {
+            new TextEl(P.Name.Length > 0 ? $"{P.Type}  ·  {P.Name}" : P.Type, Accent) { Bold = true },
+            new TextEl(EmptyHint, Dim) { Size = TextSize.Small },
+        },
+    };
+
     protected string V(string format) => Fmt.Text(format, Stats.Value);
     protected List<Span> S(string format, Rgba color) => Fmt.Spans(format, Stats.Value, T, color);
 
@@ -105,6 +118,7 @@ internal abstract class PanelWidget : Widget
         var p = e.Painter;
         Scale(e);
         root = Build(e);
+        if (root == null && e.Editing) root = Placeholder();
         if (withHover && root != null)
         {
             root.Items.Add(new GapEl(p.Terminal ? 0 : 0.35f));
@@ -387,6 +401,7 @@ internal sealed class MediaWidget : PanelWidget
 {
     readonly MediaOptions o;
     public MediaWidget(MediaOptions o, Theme t) : base(o, t) { this.o = o; }
+    protected override string EmptyHint => "shows here while something plays";
 
     protected override ColEl? Build(WidgetEnv e)
     {

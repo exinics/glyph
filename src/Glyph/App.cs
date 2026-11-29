@@ -38,6 +38,7 @@ internal sealed class App : ApplicationContext
         var s = AppSettings.Load(new List<string>());
         ApplyAutostart(s.StartWithWindows);
         DesktopIcons.Apply(s.HideDesktopIcons);
+        Taskbar.Where = s.TaskbarScreens;
         Taskbar.Apply(s.Taskbar);
 
         host.Attach();
@@ -299,9 +300,11 @@ internal sealed class App : ApplicationContext
         if (lastWeKey != null && weKey != lastWeKey) { Log.Write("desktop: new windows (see-through drawing changed)"); host.Attach(); }
         lastWeKey = weKey;
         DesktopIcons.Apply(s.HideDesktopIcons);
+        var plan = engine.Plan;
+        Taskbar.Where = s.TaskbarScreens;
+        Taskbar.SetBarScreens(plan.Where(p => p.bar is { Enabled: true }).Select(p => p.screen.Bounds));
         Taskbar.Apply(s.Taskbar);
         SetIcon(s.Theme);
-        var plan = engine.Plan;
         host.SetScreens(plan.Select(p => p.screen).ToList());
         ApplyBars(plan);
         launcher.Search.S = s.Launcher;

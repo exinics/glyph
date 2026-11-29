@@ -154,12 +154,22 @@ Glyph\
   not toolwindow/noactivate unless appwindow, not cloaked), cached 500 ms, icons per window; `task:<hwnd>` toggles
   front/minimised (Alt tap when SetForegroundWindow is refused). Module `caption` wraps the module in a ColEl.
   Backdrop `pattern`/`pattern2` and frame patterns share `Render\Patterns.cs`.
+- **Taskbar per screen** (`Desktop\Taskbar.cs`, glyph.toml `taskbar_screens` = bar | every): with `taskbar = "hide"`,
+  "bar" hides only the taskbars (Shell_TrayWnd / Shell_SecondaryTrayWnd, matched to screens by MonitorFromWindow
+  nearest: an auto-hidden one sits mostly off screen) on screens whose plan shows a Glyph bar; it waits until App
+  knows the plan (`SetBarScreens`). Windows' auto-hide is global, so it's only switched on when no taskbar stays
+  visible; otherwise a hidden taskbar keeps its strip reserved, and `BarWindow.Place` puts a bar on that edge into
+  the strip (`Taskbar.HiddenStrip`), reserving only what it needs beyond it. Untested on a real second screen.
 - **Window list** (`UI\TaskPeek.cs`, tasks `previews` / `preview_delay` / `preview_width` / `group_click`): task
   buttons carry `El.Peek` (their handles); Engine.BarStep times the hover (`BarScene.PeekAt`, 0.05 s while a list is
   already open) and fires `taskpeek:hover|click:<handles>|x,y,w,h|edge|width` with the button's screen rect (bar
   hwnd rect + layout rect × scale). TaskPeek = a no-activate top-most tool window: DwmRegisterThumbnail per window
   (minimised = its icon on a card; swapped live), title + icon, × / middle-click = WM_CLOSE (list re-arranges), click
   = `Tasks.Activate`. Closes 0.45 s after the cursor leaves the list, the button and the gap between them.
+- **Empty widgets in the editor**: `WidgetEnv.Editing` (set only by the Design preview) makes a PanelWidget whose
+  `Build` returns null show `Placeholder()` (type, name, `EmptyHint`: lyrics/media/visualiser say when they fill);
+  other widget kinds with empty Bounds get a dashed outline at `Widget.PlaceholderFor` (their size or 240×70, by
+  anchor/offsets) plus a Box part. Before, a just-drawn lyrics box (no song playing) was invisible and unpickable.
 - **Design preview per screen** (`Ui\Preview.cs`): renders at the chosen display's size and scale (Design page
   "Preview on screen" picker; default = the screen showing the theme in [monitors] Plan) with `comp.Scaled` drawing
   and the bar laid out ÷ scale; every rect in `Preview.Info` is in layout pixels (widgets.toml units). Before, it always

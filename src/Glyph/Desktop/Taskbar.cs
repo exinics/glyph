@@ -52,11 +52,58 @@ internal static class Taskbar
         File.WriteAllLines(Paths.State, lines);
     }
 
+    /// "bar" = hide Windows' taskbar only on screens that show a Glyph bar (the others keep theirs), "every" = on all.
+    public static volatile string Where = "bar";
+    static List<Rectangle>? barScreens;   // null = not known yet (Glyph just started): "bar" waits for it
+    static readonly object gate = new();
+
+    /// The screens (bounds) that show a Glyph bar now.
+    public static void SetBarScreens(IEnumerable<Rectangle> screens) { lock (gate) barScreens = screens.ToList(); }
+
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+
+    /// The screen a taskbar belongs to (the nearest: an auto-hidden one sits mostly past the screen's edge).
+    static Rectangle? ScreenOf(IntPtr b)
+    {
+        var m = MonitorFromWindow(b, 2 /* MONITOR_DEFAULTTONEAREST */);
+        return Screens.All().FirstOrDefault(s => s.Handle == m)?.Bounds;
+    }
+
+    static bool OnBarScreen(IntPtr b)
+    {
+        var s = ScreenOf(b);
+        lock (gate) return barScreens == null || barScreens.Count == 0 || s == null || barScreens.Contains(s.Value);
+    }
+
+    /// Which taskbars "hide" hides: all of them, or (Where = "bar") those on a screen with a Glyph bar.
+    static bool ToHide(IntPtr b) => Where != "bar" || OnBarScreen(b);
+    static bool Waiting { get { lock (gate) return Where == "bar" && barScreens == null; } }
+
+    /// While a hidden taskbar still keeps its strip free (Windows' auto-hide is off because another screen's taskbar
+    /// stays as it is): that strip on `screen`, in screen pixels. The bar on the same edge moves into it.
+    public static Rectangle? HiddenStrip(Rectangle screen)
+    {
+        try
+        {
+            if (!Marked(HiddenMarker) || AutoHide) return null;
+            foreach (var b in Bars())
+            {
+                if (Native.IsWindowVisible(b) || !Native.GetWindowRect(b, out var r)) continue;
+                var rr = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+                if (rr.Width <= 0 || rr.Height <= 0 || ScreenOf(b) != screen) continue;
+                rr.Intersect(screen);
+                return rr;
+            }
+        }
+        catch { }
+        return null;
+    }
+
     /// "hide": called every second, because Windows shows the taskbar again now and then (e.g. the Win key).
     public static void Enforce(string mode)
     {
-        if (mode != "hide") return;
-        foreach (var b in Bars()) if (Native.IsWindowVisible(b)) ShowWindow(b, 0);
+        if (mode != "hide" || Waiting) return;
+        foreach (var b in Bars()) if (ToHide(b) && Native.IsWindowVisible(b)) ShowWindow(b, 0);
     }
 
     public static void Apply(string mode)
@@ -65,9 +112,13 @@ internal static class Taskbar
         {
             if (mode == "hide")
             {
-                if (!AutoHide) { AutoHide = true; ChangedByUs = true; }   // frees the space it reserves
-                foreach (var b in Bars()) ShowWindow(b, 0);
-                if (!Marked(HiddenMarker)) { Mark(HiddenMarker, true); Log.Write("taskbar hidden"); }
+                if (Waiting) return;   // which screens have a bar isn't known yet: decided once it is
+                var all = Bars().ToList();
+                var keep = all.Where(b => !ToHide(b)).ToList();
+                if (keep.Count == 0) { if (!AutoHide) { AutoHide = true; ChangedByUs = true; } }   // frees the space it reserves
+                else if (AutoHide && ChangedByUs) { AutoHide = false; ChangedByUs = false; Log.Write("taskbar auto-hide off again (another screen keeps its taskbar)"); }
+                foreach (var b in all) ShowWindow(b, keep.Contains(b) ? 5 : 0);
+                if (!Marked(HiddenMarker)) { Mark(HiddenMarker, true); Log.Write(keep.Count == 0 ? "taskbar hidden" : $"taskbar hidden on the screens with a Glyph bar ({keep.Count} kept)"); }
                 return;
             }
             if (Marked(HiddenMarker)) { foreach (var b in Bars()) ShowWindow(b, 5); Mark(HiddenMarker, false); Log.Write("taskbar shown"); }

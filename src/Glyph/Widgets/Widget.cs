@@ -20,6 +20,9 @@ internal sealed class WidgetEnv
     /// Where the mouse is (same pixels as Bounds) and whether it's over the desktop at all.
     public float MouseX = -1e6f, MouseY = -1e6f;
     public bool MouseOn;
+    /// Drawn for the settings window's Design page: widgets with nothing to show still show a placeholder there,
+    /// so they can be found, moved and deleted.
+    public bool Editing;
 }
 
 /// One clickable part of a widget for the Design page: where it is, which option categories belong to it
@@ -83,6 +86,17 @@ internal abstract class Widget : IDisposable
         if (o.StretchW) pt.X = a.X + o.OffsetX;
         if (o.StretchH) pt.Y = a.Y + o.OffsetY;
         return pt;
+    }
+
+    /// Where a widget with nothing to show would sit (the Design page outlines it there): its own size if it has
+    /// one, else a small box, placed by its anchor and offsets.
+    public static RectangleF PlaceholderFor(WidgetOptions o, RectangleF area)
+    {
+        float w = o is PanelOptions p && p.Width > 0 ? p.Width : o is VideoOptions v && v.Width > 0 ? v.Width : 240;
+        float h = o is PanelOptions p2 && p2.Height > 0 ? p2.Height : o is VideoOptions v2 && v2.Height > 0 ? v2.Height : 70;
+        w = WantW(o, w, new WidgetEnv { Area = area }); h = WantH(o, h, new WidgetEnv { Area = area });
+        var pt = PlaceFor(o, w, h, area);
+        return new RectangleF(pt.X, pt.Y, w, h);
     }
 
     public static Widget Create(WidgetOptions o, Theme theme, List<Shortcut> shortcuts, List<string> problems)
