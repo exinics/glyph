@@ -221,7 +221,7 @@ internal sealed class Composer : IDisposable
     {
         var p = Env.Painter;
         p.Terminal = !Theme.Smooth; p.CellW = cellW; p.CellH = cellH; p.Theme = Theme; p.Canvas = Env.Canvas;
-        p.Font = Theme.Options.Ui.Font; p.MonoFont = Theme.Options.Font.Font;
+        p.Font = Theme.Options.Ui.Font; p.MonoFont = Env.Canvas?.Mono(Theme.Options.Font.Font) ?? Theme.Options.Font.Font;
         Env.BaseFontSize = p.FontSize = Theme.Options.Ui.FontSize;
     }
 

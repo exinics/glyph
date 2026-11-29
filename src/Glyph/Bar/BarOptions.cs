@@ -265,6 +265,12 @@ internal sealed class TrayModule : BarModuleOptions
     [Category("Tray"), DisplayName("Leave out"), Description("Icons not to show: parts of their program's name or tooltip (e.g. OneDrive)."), TypeConverter(typeof(ListConverter))] public string[] Hide { get; set; } = Array.Empty<string>();
     [Category("Tray"), DisplayName("Most shown"), Range(1, 60)] public int MaxCount { get; set; } = 16;
     [Category("Tray"), DisplayName("Show hidden"), Description("Also show icons their programs asked to hide.")] public bool ShowHidden { get; set; }
+    [Category("Collapsed"), DisplayName("Collapsed"), Description("Fold the icons away behind a small button: click it to open them, click again (or move the mouse off the bar, see Close after) to fold them away.")] public bool Collapse { get; set; }
+    [Category("Collapsed"), DisplayName("Always shown"), Description("Icons that stay out while it's folded: parts of their program's name or tooltip (e.g. Steam)."), TypeConverter(typeof(ListConverter))] public string[] AlwaysShown { get; set; } = Array.Empty<string>();
+    [Category("Collapsed"), DisplayName("Close after"), Description("Fold the icons away by itself this many seconds after the mouse leaves the bar. 0 = only when the button is clicked."), Range(0, 600)] public float CloseAfter { get; set; } = 4;
+    [Category("Collapsed"), DisplayName("Button"), Description("The button while folded, with {icon:name} and {values}. auto = an arrow pointing where the icons will open.")] public string Button { get; set; } = "auto";
+    [Category("Collapsed"), DisplayName("Button when open"), Description("The button while the icons show. auto = an arrow pointing back.")] public string OpenButton { get; set; } = "auto";
+    [Category("Collapsed"), DisplayName("Button side"), Description("Where the button sits next to the icons. auto = on the side that stays still as they open (the end for the right/bottom group, else the start)."), Choices("auto", "start", "end"), TypeConverter(typeof(ChoicesConverter))] public string ButtonSide { get; set; } = "auto";
     public override string ToString() => "tray";
 }
 

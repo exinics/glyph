@@ -509,7 +509,14 @@ internal sealed class Engine
             switch (m.kind)
             {
                 case 1: f.BarDownItem = item; break;
-                case 2: if (item >= 0 && item == f.BarDownItem) Fire(bar.ActionAt(item, "left")); f.BarDownItem = -1; break;
+                case 2:
+                    if (item >= 0 && item == f.BarDownItem)
+                    {
+                        var a = bar.ActionAt(item, "left");
+                        if (bar.Local(a)) f.BarForce = true; else Fire(a);
+                    }
+                    f.BarDownItem = -1;
+                    break;
                 case 3: if (item >= 0) Fire(bar.ActionAt(item, "right")); break;
                 case 4: if (item >= 0) Fire(bar.ActionAt(item, m.delta > 0 ? "up" : "down")); break;
             }
@@ -519,6 +526,7 @@ internal sealed class Engine
 
         // the bar's contents are checked 4 times a second, or straight away after a click, hover or reload
         double bnow = Environment.TickCount64 / 1000.0;
+        if (bar.Tick(f.BarMouseX >= 0, bnow)) f.BarForce = true;
         if (!f.BarForce && f.BarSigAt >= 0 && bnow - f.BarSigAt < 0.25) return;
         f.BarSigAt = bnow;
         var sig = bar.Signature(atlas.CellW, atlas.CellH, barR.Canvas);

@@ -171,6 +171,9 @@ Glyph\
   such windows can't forward to each other. Re-raised every 2 s; broadcasts "TaskbarCreated" at start and when
   Explorer restarts. Clicks: v4 icons get (x,y | event, id) + NIN_SELECT / WM_CONTEXTMENU, older ones (id, event);
   AllowSetForegroundWindow(owner pid) first. Glyph's own FindWindow("Shell_TrayWnd") uses `Tray.ExplorerTray()`.
+  `collapse = true` folds the icons behind an arrow button (action `bar:tray`, handled by `BarScene.Local` on the
+  render thread so it redraws at once); `always_shown` stay out, `close_after` folds them `BarScene.Tick` seconds after
+  WM_MOUSELEAVE. The button sits on the group's anchored side (end for Right) so it doesn't move as the icons open.
 - **Wallpaper Engine** (`Data\WallpaperEngine.cs`, backdrop type `wallpaper_engine`, `App.CheckWallpaperEngine`): finds
   Steam libraries and the wallpapers (workshop/content/431960, projects/myprojects, defaultprojects). Glyph acts on it
   ONLY when it starts or the per-screen theme plan changes (never on ordinary reloads), and asks/says what it does
@@ -226,6 +229,10 @@ Glyph\
   (rewrites that widget in widgets.toml).
 - **Font weights in names** (`Fonts.Resolve`): "Rubik Black" = family Rubik + weight Black when the family itself
   isn't found (Google Fonts' static files share one family name).
+- **Mono fallback** (`Canvas.Mono`): lined-up text (ASCII art, `mono` text, the theme's [font]) uses the theme font
+  only when this PC has it (installed, config\fonts or the theme's fonts folder), else Cascadia Mono / Consolas /
+  Lucida Console / Courier New (logged once). DirectWrite's own fallback is proportional: ember's torii came out
+  warped on a PC without JetBrains Mono.
 - **Converter loop** (`ConvertJob.Run`): crossfade decodes the clip minus its last `blend` frames plus a second ffmpeg for
   that tail, mixing tail frame i into head frame i (RGB before conversion); bounce stores cells and appends them reversed.
 - **Input**: raw input (RIDEV_INPUTSINK) on a hidden window gives left-button events anywhere; if the window under

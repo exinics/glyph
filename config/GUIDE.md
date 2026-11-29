@@ -1380,6 +1380,12 @@ Empty space.
 | `hide` | `[]` |  | **Leave out.** Icons not to show: parts of their program's name or tooltip (e.g. OneDrive). |
 | `max_count` | `16` | 1 to 60 | **Most shown.**  |
 | `show_hidden` | `false` | true, false | **Show hidden.** Also show icons their programs asked to hide. |
+| `collapse` | `false` | true, false | **Collapsed.** Fold the icons away behind a small button: click it to open them, click again (or move the mouse off the bar, see Close after) to fold them away. |
+| `always_shown` | `[]` |  | **Always shown.** Icons that stay out while it's folded: parts of their program's name or tooltip (e.g. Steam). |
+| `close_after` | `4` | 0 to 600 | **Close after.** Fold the icons away by itself this many seconds after the mouse leaves the bar. 0 = only when the button is clicked. |
+| `button` | `"auto"` |  | **Button.** The button while folded, with {icon:name} and {values}. auto = an arrow pointing where the icons will open. |
+| `open_button` | `"auto"` |  | **Button when open.** The button while the icons show. auto = an arrow pointing back. |
+| `button_side` | `"auto"` | auto, start, end | **Button side.** Where the button sits next to the icons. auto = on the side that stays still as they open (the end for the right/bottom group, else the start). |
 
 ### widgets.toml [[widget]] type = "shortcuts"
 

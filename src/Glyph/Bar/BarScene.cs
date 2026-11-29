@@ -18,6 +18,31 @@ internal sealed class BarScene
     int rows = 1, contentRow;
     float width, height;
 
+    // a collapsed tray module: whether its icons are open, and folding them away after the mouse leaves the bar
+    bool trayOpen;
+    float trayCloseAfter;
+    double mouseLeftAt = -1;
+
+    /// Actions the bar handles itself (straight away, without the app): true when `action` was one.
+    public bool Local(string action)
+    {
+        if (action != "bar:tray") return false;
+        trayOpen = !trayOpen;
+        mouseLeftAt = -1;
+        return true;
+    }
+
+    /// Called every step with whether the mouse is over the bar: true when the tray just folded away (redraw).
+    public bool Tick(bool mouseOn, double now)
+    {
+        if (!trayOpen || trayCloseAfter <= 0) { mouseLeftAt = -1; return false; }
+        if (mouseOn) { mouseLeftAt = -1; return false; }
+        if (mouseLeftAt < 0) { mouseLeftAt = now; return false; }
+        if (now - mouseLeftAt < trayCloseAfter) return false;
+        trayOpen = false; mouseLeftAt = -1;
+        return true;
+    }
+
     public BarOptions O => File.Bar;
     /// A side bar (smooth style): groups and rows stand in columns.
     bool Vert => !Painter.Terminal && O.Side;
@@ -45,7 +70,7 @@ internal sealed class BarScene
         var p = Painter;
         p.Terminal = !Theme.Smooth; p.CellW = cellW; p.CellH = cellH; p.Theme = Theme; p.Canvas = canvas;
         p.Font = O.Font.Length > 0 ? O.Font : Theme.Options.Ui.Font;
-        p.MonoFont = Theme.Options.Font.Font;
+        p.MonoFont = canvas?.Mono(Theme.Options.Font.Font) ?? Theme.Options.Font.Font;
         p.FontSize = O.FontSize > 0 ? O.FontSize : Theme.Options.Ui.FontSize;
         p.HoverColor = O.HoverColor;
     }
@@ -196,8 +221,16 @@ internal sealed class BarScene
                     float size = tr.IconSize > 0 ? tr.IconSize : MathF.Round(Painter.FontSize * 1.3f);
                     var tint = new Gradient(Theme, new[] { "accent_dim", "accent", "bright" });
                     var fr = Painter.Terminal ? null : Theme.Frame(tr.IconFrame);
-                    foreach (var ic in Tray.Now().Where(x => (tr.ShowHidden || !x.Hidden) && x.Picture != null
-                                 && !tr.Hide.Any(n => n.Trim().Length > 0 && (x.Process.Contains(n.Trim(), StringComparison.OrdinalIgnoreCase) || x.Tip.Contains(n.Trim(), StringComparison.OrdinalIgnoreCase)))).Take(tr.MaxCount))
+                    static bool Named(Tray.Icon x, string[] names) => names.Any(n => n.Trim().Length > 0 && (x.Process.Contains(n.Trim(), StringComparison.OrdinalIgnoreCase) || x.Tip.Contains(n.Trim(), StringComparison.OrdinalIgnoreCase)));
+                    var icons = Tray.Now().Where(x => (tr.ShowHidden || !x.Hidden) && x.Picture != null && !Named(x, tr.Hide)).Take(tr.MaxCount).ToList();
+                    bool folded = false;
+                    if (tr.Collapse)
+                    {
+                        trayCloseAfter = tr.CloseAfter;
+                        folded = !trayOpen;
+                        if (folded) icons = icons.Where(x => Named(x, tr.AlwaysShown)).ToList();
+                    }
+                    foreach (var ic in icons)
                     {
                         var icon = ic;
                         El one = new ImageEl
@@ -209,6 +242,22 @@ internal sealed class BarScene
                         one.Action = $"trayicon:{icon.Key}|left";
                         one.RightAction = $"trayicon:{icon.Key}|right";
                         row.Items.Add(one);
+                    }
+                    if (tr.Collapse)
+                    {
+                        // the fold button, on the side that stays still as the icons open (the group's anchored end)
+                        bool atEnd = tr.ButtonSide == "end" || (tr.ButtonSide == "auto" && File.Right.Contains(m));
+                        string label = folded ? tr.Button : tr.OpenButton;
+                        if (label.Trim().Length == 0 || label == "auto")
+                        {
+                            // arrows: closed = towards where the icons will appear, open = back
+                            bool towardsStart = atEnd == folded;
+                            label = Painter.Terminal ? (towardsStart ? "<" : ">")
+                                : Vert ? (towardsStart ? "{icon:expand_less}" : "{icon:expand_more}")
+                                : (towardsStart ? "{icon:chevron_left}" : "{icon:chevron_right}");
+                        }
+                        var button = new TextEl { Spans = Fmt.Spans(label, Stats.Value, Theme, color), Action = "bar:tray", Background = Pill(tr), Tag = m };
+                        if (atEnd) row.Items.Add(button); else row.Items.Insert(0, button);
                     }
                     if (row.Items.Count == 0) return null;
                     row.Tag = m;

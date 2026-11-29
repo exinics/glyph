@@ -71,6 +71,28 @@ internal sealed class Canvas : IDisposable
         }
     }
 
+    /// A font for text that must line up in columns (ASCII art, `mono` text): `name` when this PC has it (installed,
+    /// in config\fonts or the theme's fonts folder), else the first monospaced font Windows has. Without this a missing
+    /// theme font fell back to a proportional one and ASCII art came out warped on other PCs.
+    public string Mono(string name)
+    {
+        if (monoFor.TryGetValue(name, out var m) && monoVersion == Fonts.Version) return m;
+        if (monoVersion != Fonts.Version) { monoFor.Clear(); monoVersion = Fonts.Version; }
+        var (family, _) = Fonts.Resolve(dw, name);
+        if (name.Length == 0 || !Fonts.Has(dw, family))
+        {
+            var fallback = MonoFallbacks.FirstOrDefault(f => Fonts.Has(dw, f)) ?? "Consolas";
+            if (name.Length > 0) Log.Write($"font \"{name}\" isn't on this PC: lined-up text uses {fallback} instead (put the font in the theme's fonts folder)");
+            m = fallback;
+        }
+        else m = name;
+        monoFor[name] = m;
+        return m;
+    }
+    static readonly string[] MonoFallbacks = { "Cascadia Mono", "Consolas", "Lucida Console", "Courier New" };
+    readonly Dictionary<string, string> monoFor = new();
+    int monoVersion = -1;
+
     public IDWriteTextFormat Format(string font, float size, bool bold, string align, bool wrap)
     {
         if (fontsVersion != Fonts.Version)   // font files changed: make the formats again from the new set
