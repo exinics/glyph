@@ -205,9 +205,11 @@ internal sealed class BarScene
                         El one = parts;
                         var fr = anyActive ? af : tf;
                         if (fr != null) one = new BoxEl { Child = parts, Frame = fr, PadX = O.ModulePadding * 0.6f, MinH = Math.Max(0, BoxHeight() * 0.62f) };
-                        one.Action = "task:" + handles;
+                        bool several = grp.Count > 1;
+                        one.Action = several && tk.GroupClick == "list" && tk.Previews != "off" ? "taskpeek:click:" + handles : "task:" + handles;
+                        if (tk.Previews == "all" || (tk.Previews == "grouped" && several)) one.Peek = handles;
                         if (tk.RightClick != "none") one.RightAction = $"taskop:{tk.RightClick}:{handles}";
-                        one.Hot = false;
+                        one.Hot = false; one.Tag = tk;
                         row.Items.Add(one);
                     }
                     if (row.Items.Count == 0) return null;
@@ -421,6 +423,19 @@ internal sealed class BarScene
         }
         return -1;
     }
+
+    /// The window list a clickable shows on hover ("" = none), where it is (bar pixels) and its module's settings.
+    public (string peek, RectangleF r, TasksModule? m) PeekAt(int i)
+    {
+        if (i < 0 || i >= clickables.Count || clickables[i].Peek.Length == 0) return ("", RectangleF.Empty, null);
+        var e = clickables[i];
+        return (e.Peek, PxRect(e), FindTasks(e));
+    }
+
+    /// Where clickable `i` is (bar pixels).
+    public RectangleF RectAt(int i) => i < 0 || i >= clickables.Count ? RectangleF.Empty : PxRect(clickables[i]);
+
+    TasksModule? FindTasks(El e) => e.Tag as TasksModule ?? File.Left.Concat(File.Center).Concat(File.Right).OfType<TasksModule>().FirstOrDefault();
 
     public string ActionAt(int i, string kind)
     {

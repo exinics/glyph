@@ -119,6 +119,10 @@ internal sealed class Engine
         public Renderer? BarR;
         public readonly Grid BarGrid = new();
         public int BarGen = -1, BarCompGen = -1, BarMouseX = -1, BarMouseY = -1, BarDownItem = -1;
+        // the window list of the task button under the mouse: which windows, since when, and whether it was opened
+        public string PeekKey = "";
+        public double PeekSince;
+        public bool PeekSent;
         public string BarFontKey = "", LastBarSig = "";
         public bool BarForce = true;
         public readonly ConcurrentQueue<(int kind, int x, int y, int delta)> BarMouse = new();
@@ -513,7 +517,9 @@ internal sealed class Engine
                     if (item >= 0 && item == f.BarDownItem)
                     {
                         var a = bar.ActionAt(item, "left");
-                        if (bar.Local(a)) f.BarForce = true; else Fire(a);
+                        if (bar.Local(a)) f.BarForce = true;
+                        else if (a.StartsWith("taskpeek:")) { Fire(PeekAction(a, bh, bar.RectAt(item), vs, bar.O.Position, bar.PeekAt(item).m)); f.PeekSent = true; }
+                        else Fire(a);
                     }
                     f.BarDownItem = -1;
                     break;
@@ -523,6 +529,19 @@ internal sealed class Engine
         }
         int hover = f.BarMouseX < 0 ? -1 : bar.HitTest(f.BarMouseX, f.BarMouseY);
         if (hover != bar.Hover) { bar.Hover = hover; f.BarForce = true; }
+
+        // resting on a task button with a window list: open it after the delay (at once while another list is open)
+        {
+            var (peek, pr, tm) = bar.PeekAt(hover);
+            double pnow = Environment.TickCount64 / 1000.0;
+            if (peek != f.PeekKey) { f.PeekKey = peek; f.PeekSince = pnow; f.PeekSent = false; }
+            float delay = Glyph.Ui.TaskPeek.IsOpen ? 0.05f : tm?.PreviewDelay ?? 0.4f;
+            if (peek.Length > 0 && !f.PeekSent && pnow - f.PeekSince >= delay)
+            {
+                f.PeekSent = true;
+                Fire(PeekAction("taskpeek:hover:" + peek, bh, pr, vs, bar.O.Position, tm));
+            }
+        }
 
         // the bar's contents are checked 4 times a second, or straight away after a click, hover or reload
         double bnow = Environment.TickCount64 / 1000.0;
@@ -603,4 +622,13 @@ internal sealed class Engine
     }
 
     void Fire(string action) { if (action.Length > 0) DoAction?.Invoke(action); }
+
+    /// "taskpeek:hover|click:<handles>" plus where the button is on screen and where the bar sits:
+    /// taskpeek:<kind>:<handles>|<x>,<y>,<w>,<h>|<edge>|<picture width>.
+    static string PeekAction(string action, IntPtr barHwnd, RectangleF r, float vs, string edge, Glyph.Bar.TasksModule? m)
+    {
+        Native.GetWindowRect(barHwnd, out var w);
+        int x = w.Left + (int)MathF.Round(r.X * vs), y = w.Top + (int)MathF.Round(r.Y * vs);
+        return $"{action}|{x},{y},{(int)MathF.Round(r.Width * vs)},{(int)MathF.Round(r.Height * vs)}|{edge}|{m?.PreviewWidth ?? 220}";
+    }
 }

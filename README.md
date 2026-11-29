@@ -154,6 +154,17 @@ Glyph\
   not toolwindow/noactivate unless appwindow, not cloaked), cached 500 ms, icons per window; `task:<hwnd>` toggles
   front/minimised (Alt tap when SetForegroundWindow is refused). Module `caption` wraps the module in a ColEl.
   Backdrop `pattern`/`pattern2` and frame patterns share `Render\Patterns.cs`.
+- **Window list** (`UI\TaskPeek.cs`, tasks `previews` / `preview_delay` / `preview_width` / `group_click`): task
+  buttons carry `El.Peek` (their handles); Engine.BarStep times the hover (`BarScene.PeekAt`, 0.05 s while a list is
+  already open) and fires `taskpeek:hover|click:<handles>|x,y,w,h|edge|width` with the button's screen rect (bar
+  hwnd rect + layout rect × scale). TaskPeek = a no-activate top-most tool window: DwmRegisterThumbnail per window
+  (minimised = its icon on a card; swapped live), title + icon, × / middle-click = WM_CLOSE (list re-arranges), click
+  = `Tasks.Activate`. Closes 0.45 s after the cursor leaves the list, the button and the gap between them.
+- **Design preview per screen** (`Ui\Preview.cs`): renders at the chosen display's size and scale (Design page
+  "Preview on screen" picker; default = the screen showing the theme in [monitors] Plan) with `comp.Scaled` drawing
+  and the bar laid out ÷ scale; every rect in `Preview.Info` is in layout pixels (widgets.toml units). Before, it always
+  used the main display at 100 %, so anchored widgets on a bigger or scaled second screen sat far from where the
+  editor showed them.
 - **Tweens** (`Render\Tween.cs`): `Easing` (Roblox's styles and directions), `TweenOptions` (animations.toml), `Animator`
   (bound to widgets by Name / type: / * in `Composer.Load`; `Step` each composed frame, `Apply` wraps each widget's
   DrawVector in a D2D transform about its centre + an opacity layer). Appear tweens keep their start across reloads when
@@ -193,6 +204,15 @@ Glyph\
   config\lists\<name>.txt (re-read on change; the watcher ignores lists\), click = action `list:toggle:<name>:<n>`
   (runs in the desktop process, rewrites the line). Lyrics: lrclib.net `/api/get` (title, artist, album, duration)
   then `/api/search`; cached per song in logs\lyrics (empty file = none); the current line from the media position.
+  Motion (`Widgets\LyricsWidget.cs`, smooth style, synced lyrics): one `DrawEl` painted by the widget. A fractional
+  `scroll` eases (cubic out, `slide_time`) to the new line; each line's emphasis = 1 - |i - scroll| drives its colour,
+  bold (switches at 0.5: cross-fading weights looked doubled) and scale (a D2D scale around its top-left, up to
+  `current_size` but only as far as its normal-size wrapping still fits: one wrapping for all sizes = no jumps).
+  Lines fade over a line's height past the top/bottom edges. Flow: `Lyrics.SungChars` = enhanced-LRC `<mm:ss.xx>`
+  word stamps when present, else ~0.085 s a letter (finished by 92 % of the gap); sweep = clipped redraw with a
+  3-step soft edge, words = per-word fade-in. Redraws at its own `fps` (IOwnRate, like the visualiser) only while
+  sliding/filling or < 0.3 s before the next line. Test without music: env `GLYPH_TEST_MEDIA="Title|Artist|seconds"`
+  + an .lrc in logs\lyrics named by `CacheFile` (SHA1 of "artist\ntitle", 16 hex).
 - **Glow and halo** (`Render\Aura.cs`, theme [ui] halo/glow + per widget "Glow & halo" + bar glow): the widget's
   drawing is recorded (command list), rendered ONCE into a bitmap of its bounds, and effects run on that bitmap: halo =
   Shadow (blur) with its alpha boosted ×3.5 and clamped (thin text blurs too faint otherwise), drawn under; glow =

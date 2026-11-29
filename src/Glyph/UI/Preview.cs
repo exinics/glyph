@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Glyph.Bar;
+using Glyph.Desktop;
 using Glyph.Render;
 
 namespace Glyph.Ui;
@@ -32,9 +33,15 @@ internal sealed class Preview : IDisposable
     readonly Bitmap[] buffers = new Bitmap[2];
     int which;
 
-    public Preview(string themeName)
+    readonly int screenNumber;
+    readonly bool scaling, barHere;
+
+    /// `screen`: the display to preview (its size, display scale and taskbar; 0 = the main display), so widgets
+    /// land where they will on that screen. `scaling` = glyph.toml [monitors] scaling; `bar` = the bar shows there.
+    public Preview(string themeName, int screen = 0, bool scaling = true, bool bar = true)
     {
         theme = themeName;
+        screenNumber = screen; this.scaling = scaling; barHere = bar;
         thread = new Thread(Run) { IsBackground = true, Name = "Glyph preview", Priority = ThreadPriority.BelowNormal };
         thread.Start();
     }
@@ -57,7 +64,10 @@ internal sealed class Preview : IDisposable
 
     void Run()
     {
-        var screen = Screen.PrimaryScreen!.Bounds;
+        var screens = Screens.All();
+        var scr = screens.FirstOrDefault(x => x.Number == screenNumber) ?? screens.FirstOrDefault(x => x.Primary) ?? screens.First();
+        var screen = scr.Bounds;
+        float scale = scaling ? scr.Scale : 1;
         int W = screen.Width, H = screen.Height;
         buffers[0] = new Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
         buffers[1] = new Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
@@ -87,29 +97,41 @@ internal sealed class Preview : IDisposable
                 if (!dirty && !loading && !Animate) { wake.WaitOne(500); continue; }
                 dirty = false;
 
-                if (comp.Font.Key != fontKey) { desk.SetFont(comp.Font); fontKey = comp.Font.Key; }
+                // like the desktop on that screen: fonts at its display scale; smooth themes lay out in pixels ÷ scale
+                comp.Scale = scale;
+                float vs = comp.Theme.Smooth ? scale : 1;
+                var font = Screens.Scaled(comp.Font, scale);
+                if (font.Key != fontKey) { desk.SetFont(font); fontKey = font.Key; }
                 double now = clock.Elapsed.TotalSeconds;
                 float dt = (float)Math.Min(0.1, now - last); last = now; time += dt;
 
-                // the usable area: screen minus the taskbar and the bar's strip
+                // the usable area: screen minus the taskbar and the bar's strip. Everything in Info is in layout
+                // pixels (the units widgets.toml uses: screen pixels ÷ scale for smooth themes)
                 var area = new RectangleF(0, 0, W, H);
                 var tb = TaskbarCut(screen);
-                if (!tb.IsEmpty) { if (tb.Y <= 0) { area.Y += tb.Height; area.Height -= tb.Height; } else area.Height -= tb.Height; }
-                var info = new Info { W = W, H = H, Problems = comp.Problems.ToList() };
+                if (!tb.IsEmpty)
+                {
+                    tb.Offset(-screen.X, -screen.Y);
+                    if (tb.Y <= 0) { area.Y += tb.Height; area.Height -= tb.Height; } else area.Height -= tb.Height;
+                }
+                var areaL = new RectangleF(area.X / vs, area.Y / vs, area.Width / vs, area.Height / vs);
+                var info = new Info { W = (int)MathF.Round(W / vs), H = (int)MathF.Round(H / vs), Problems = comp.Problems.ToList() };
                 var bo = bar.O;
-                if (bar.Enabled)
+                if (bar.Enabled && barHere)
                 {
                     info.BarOn = true;
-                    (info.BarRect, area) = bo.PlaceIn(area);
+                    (info.BarRect, areaL) = bo.PlaceIn(areaL);
                 }
-                info.Area = area;
+                info.Area = areaL;
+                area = new RectangleF(areaL.X * vs, areaL.Y * vs, areaL.Width * vs, areaL.Height * vs);
 
                 PointF m; lock (gate) m = Animate ? mouse : new PointF(-1e6f, -1e6f);
+                if (m.X > -1e5f) m = new PointF(m.X * vs, m.Y * vs);
                 var atlas = desk.Atlas!;
                 comp.Env.Canvas = desk.Canvas;
                 comp.UpdateHover(m.X, m.Y, m.X > -1e5f);   // hover looks and hover tweens (only with Animate on)
                 comp.Compose(W, H, atlas.CellW, atlas.CellH, (float)time, dt, m.X, m.Y, area);
-                desk.Draw(comp.Grid, comp.Effects, (float)time, comp.ClearColor, comp.HasBackdrop ? comp.DrawBackdrop : null, comp.HasVectorLayer ? comp.DrawWidgets : null);
+                desk.Draw(comp.Grid, comp.Effects, (float)time, comp.ClearColor, comp.HasBackdrop ? comp.Scaled(comp.DrawBackdrop) : null, comp.HasVectorLayer ? comp.Scaled(comp.DrawWidgets) : null);
                 var target = buffers[which];
                 which ^= 1;
                 lock (target) desk.ReadBackInto(target);
@@ -122,7 +144,9 @@ internal sealed class Preview : IDisposable
 
                 if (info.BarOn)
                 {
-                    int bw = (int)info.BarRect.Width, bh = (int)info.BarRect.Height;
+                    // laid out in layout pixels, drawn at the screen's scale (as the real bar is)
+                    int lw = (int)MathF.Round(info.BarRect.Width), lh = (int)MathF.Round(info.BarRect.Height);
+                    int bw = Math.Max(1, (int)MathF.Round(lw * vs)), bh = Math.Max(1, (int)MathF.Round(lh * vs));
                     if (barR == null || barR.Width != bw || barR.Height != bh)
                     {
                         barR?.Dispose(); barBmp?.Dispose();
@@ -130,16 +154,22 @@ internal sealed class Preview : IDisposable
                         barBmp = new Bitmap(bw, bh, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
                         barFontKey = "";
                     }
-                    var bf = bar.BarFont();
+                    var bf = Screens.Scaled(bar.BarFont(), scale);
                     if (bf.Key != barFontKey) { barR.SetFont(bf); barFontKey = bf.Key; }
                     var ba = barR.Atlas!;
                     barGrid.Resize((bw + ba.CellW - 1) / ba.CellW, (bh + ba.CellH - 1) / ba.CellH);
                     bar.Signature(ba.CellW, ba.CellH, barR.Canvas);
-                    bar.Layout(bw, bh, ba.CellW, ba.CellH, barR.Canvas);
+                    bar.Layout(vs == 1 ? bw : lw, vs == 1 ? bh : lh, ba.CellW, ba.CellH, barR.Canvas);
                     bar.PaintCells(barGrid);
-                    barR.Draw(barGrid, new EffectSettings { Enabled = false }, (float)time, bar.ClearColor, null, bar.PaintVector);
+                    Action<Canvas> paintBar = vs == 1 ? bar.PaintVector : c =>
+                    {
+                        var t0 = c.Dc.Transform;
+                        c.Dc.Transform = System.Numerics.Matrix3x2.CreateScale(vs) * t0;
+                        try { bar.PaintVector(c); } finally { c.Dc.Transform = t0; }
+                    };
+                    barR.Draw(barGrid, new EffectSettings { Enabled = false }, (float)time, bar.ClearColor, null, paintBar);
                     barR.ReadBackInto(barBmp!);
-                    lock (target) using (var g = Graphics.FromImage(target)) g.DrawImage(barBmp!, info.BarRect.X, info.BarRect.Y, bw, bh);
+                    lock (target) using (var g = Graphics.FromImage(target)) g.DrawImage(barBmp!, info.BarRect.X * vs, info.BarRect.Y * vs, bw, bh);
                     foreach (var (mo, r) in bar.ModuleRects()) info.Modules.Add((mo, new RectangleF(r.X + info.BarRect.X, r.Y + info.BarRect.Y, r.Width, r.Height)));
                 }
                 Frame?.Invoke(target, info);

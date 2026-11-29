@@ -42,7 +42,7 @@ internal sealed class Prompt : Form
     static bool ownLoaded;
 
     /// The font family by name: installed in Windows, or one of Glyph's own (config\fonts).
-    static FontFamily Family(string name)
+    internal static FontFamily Family(string name)
     {
         try { var f = new FontFamily(name); return f; } catch { }
         if (!ownLoaded)

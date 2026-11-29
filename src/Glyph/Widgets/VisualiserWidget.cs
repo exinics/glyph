@@ -21,7 +21,7 @@ internal sealed class VisualiserOptions : PanelOptions
 
 /// Bars that bounce with whatever your speakers play (a big audio visualiser on its own). It listens only while
 /// a media app is playing.
-internal sealed class VisualiserWidget : PanelWidget
+internal sealed class VisualiserWidget : PanelWidget, IOwnRate
 {
     readonly VisualiserOptions o;
     public VisualiserWidget(VisualiserOptions o, Theme t) : base(o, t) { this.o = o; }
@@ -41,4 +41,5 @@ internal sealed class VisualiserWidget : PanelWidget
     /// Moving only because of its bars (the desktop then runs at its own Frame rate).
     public bool Bouncing => Spectrum.Moving && !base.Animated;
     public int Fps => o.Fps;
+    public bool OwnRate => Bouncing;
 }

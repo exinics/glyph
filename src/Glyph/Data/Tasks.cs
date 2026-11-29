@@ -185,6 +185,9 @@ internal static class Tasks
         lock (gate) readAt = -10_000;
     }
 
+    /// Brings one window to the front (restoring it if it's minimised).
+    public static void Activate(IntPtr h) { if (Native.IsWindow(h)) Front(h); }
+
     static void Front(IntPtr h)
     {
         if (Native.IsIconic(h)) Native.ShowWindow(h, 9 /* SW_RESTORE */);

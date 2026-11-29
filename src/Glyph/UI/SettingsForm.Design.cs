@@ -57,7 +57,14 @@ internal sealed partial class SettingsForm
         T("Pick colour", StartPicking);
         T("Wallpaper colours…", ColorsFromWallpaper);
         tools.Controls.Add(animate);
+        tools.Controls.Add(screenPick);
         tools.Controls.Add(drawHint);
+        screenPick.SelectedIndexChanged += (_, _) =>
+        {
+            if (fillingScreens || screenPick.SelectedIndex < 0) return;
+            pickedScreen = screens[screenPick.SelectedIndex].Number;
+            StopPreview(); StartPreview();
+        };
 
         var split = Split(-400);   // the properties panel keeps 400 pixels
         split.Panel1.Controls.Add(view);
@@ -81,10 +88,39 @@ internal sealed partial class SettingsForm
 
     // ───────────── preview life ─────────────
 
+    // which display the preview shows (its size and scale): the one this theme is on unless another was picked
+    readonly ComboBox screenPick = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 300, Margin = new Padding(0, 4, 6, 6), Visible = false };
+    List<Glyph.Desktop.ScreenInfo> screens = new();
+    int pickedScreen;   // 0 = not picked: follow the theme
+    bool fillingScreens;
+
+    (int number, bool bar) PreviewScreen()
+    {
+        screens = Glyph.Desktop.Screens.All();
+        var plan = app.Monitors.Plan(app.Theme);
+        var shown = plan.FirstOrDefault(p => p.theme.Equals(themeName, StringComparison.OrdinalIgnoreCase));
+        int number = pickedScreen != 0 && screens.Any(s => s.Number == pickedScreen) ? pickedScreen
+            : shown.theme != null ? shown.screen.Number : screens.FirstOrDefault(s => s.Primary)?.Number ?? screens[0].Number;
+        var entry = plan.FirstOrDefault(p => p.screen.Number == number);
+        // the picker: only with several displays
+        fillingScreens = true;
+        screenPick.Items.Clear();
+        foreach (var s in screens)
+        {
+            var on = plan.FirstOrDefault(p => p.screen.Number == s.Number).theme;
+            screenPick.Items.Add($"Preview on screen {Glyph.Desktop.Screens.Describe(s)}" + (on != null ? $" · {on}" : ""));
+        }
+        screenPick.SelectedIndex = Math.Max(0, screens.FindIndex(s => s.Number == number));
+        screenPick.Visible = screens.Count > 1;
+        fillingScreens = false;
+        return (number, entry.theme == null || entry.bar);
+    }
+
     void StartPreview()
     {
         if (preview != null || themeName.Length == 0) return;
-        preview = new Preview(themeName) { Animate = animate.Checked };
+        var (number, barHere) = PreviewScreen();
+        preview = new Preview(themeName, number, app.Monitors.Scaling, barHere) { Animate = animate.Checked };
         preview.Frame += (bmp, inf) =>
         {
             try { BeginInvoke(() => { frame = bmp; info = inf; view.Invalidate(); }); } catch { }

@@ -1349,7 +1349,11 @@ Empty space.
 | `minimised_color` | `"dim"` | colour name or hex | **Minimised colour.** Text colour of minimised windows. |
 | `max_count` | `12` | 1 to 60 | **Most shown.** Show at most this many windows. |
 | `spacing` | `6` | 0 to 100 | Space between windows, in pixels. |
-| `combine` | `false` | true, false | **Group by program.** One button per program instead of per window ({count} = how many windows). Clicking it again brings its next window to the front. |
+| `combine` | `false` | true, false | **Group by program.** One button per program instead of per window ({count} = how many windows). See Window list for what clicking it does. |
+| `previews` | `"grouped"` | grouped, all, off | **Window list.** Hovering a button shows its windows, each as a live picture with its title (like Windows' taskbar): click one to bring it to the front, × or a middle-click to close it. grouped = only buttons with several windows, all = every button, off = never. |
+| `preview_delay` | `0.4` | 0 to 5 | **Hover delay.** Seconds the mouse rests on a button before its list opens. |
+| `preview_width` | `220` | 80 to 600 | **Picture width.** Width of each window's picture, in pixels. |
+| `group_click` | `"list"` | list, cycle | **Clicking a group.** Clicking a button with several windows: list = opens the list to pick one, cycle = brings the next one to the front. |
 | `right_click` | `"none"` | none, close, minimise, maximise | **Right-click.** What right-clicking a window's button does. |
 | `hide` | `[]` |  | **Leave out.** Programs not to show: parts of their names (e.g. Settings). |
 
@@ -2617,13 +2621,18 @@ the words of the song playing, the line being sung highlighted (synced lyrics fr
 | `reveal_time` | `220` | 0 to 3000 | **Reveal time.** Milliseconds the panel takes to grow (and shrink back). |
 | `before` | `1` | 0 to 10 | **Lines before.** How many sung lines to show before the current one. |
 | `after` | `2` | 0 to 20 | **Lines after.** How many lines to show after the current one. |
-| `current_color` | `"bright"` | colour name or hex | **Current colour.**  |
+| `current_color` | `"bright"` | colour name or hex | **Current colour.** The line being sung (and, with Follow the words, the words already sung). |
 | `other_color` | `"dim"` | colour name or hex | **Other lines colour.**  |
 | `current_size` | `"large"` | normal, large | **Current size.**  |
 | `current_bold` | `true` | true, false | **Current bold.**  |
 | `fade` | `true` | true, false | **Fade far lines.** Lines further from the current one get fainter. |
 | `offset` | `0` | -10 to 10 | Seconds to shift the lyrics by if they come early (negative) or late (positive). |
 | `hide_when_idle` | `true` | true, false | **Hide when nothing plays.** (The widget is empty anyway while nothing plays or the words are being looked up.) |
+| `animate` | `true` | true, false | **Slide.** Smooth style: the lines slide up as the song moves on (the sung line rises and fades away, the next one grows into its place) instead of jumping. |
+| `slide_time` | `0.55` | 0.05 to 3 | **Slide time.** Seconds each slide takes. |
+| `flow` | `"sweep"` | sweep, words, off | **Follow the words.** Smooth style: the line being sung lights up as it's sung. sweep = a smooth fill along the letters, words = each word lights up when it's reached, off = the whole line at once. Uses word timings when the lyrics have them, else spreads the line at singing speed. |
+| `unsung_color` | `"auto"` | colour name or hex | **Unsung colour.** The words of the current line still to come. auto = the current colour, faint. |
+| `fps` | `30` | 5 to 60 | **Frame rate.** Frames per second while it moves (higher = smoother, more CPU). It only moves while a line slides or fills. |
 
 ### widgets.toml [[widget]] type = "visualiser"
 

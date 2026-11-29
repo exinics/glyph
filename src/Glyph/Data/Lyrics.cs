@@ -9,7 +9,9 @@ namespace Glyph.Data;
 /// album and length are sent. Found lyrics are kept in logs\lyrics so a song is only looked up once.
 internal static class Lyrics
 {
-    internal readonly record struct Line(double At, string Text);
+    /// A line and when it starts. `Words`: when each word starts (its first character's index in Text), for lyrics
+    /// timed word by word ("enhanced" LRC: <mm:ss.xx> before words); null = only the line is timed.
+    internal readonly record struct Line(double At, string Text, (int Char, double At)[]? Words = null);
 
     static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
     static string key = "";
@@ -99,6 +101,41 @@ internal static class Lyrics
     }
 
     static readonly Regex Stamp = new(@"\[(\d+):(\d+(?:\.\d+)?)\]");
+    static readonly Regex WordStamp = new(@"<(\d+):(\d+(?:\.\d+)?)>");
+    static readonly Regex Spaces = new(@"\s+");
+
+    static double Seconds(Match m) => int.Parse(m.Groups[1].Value) * 60 + double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+
+    /// The words of a line with single spaces, and the word timings when it has <mm:ss.xx> stamps.
+    static (string text, (int, double)[]? words) Words(string raw)
+    {
+        if (!WordStamp.IsMatch(raw)) return (Spaces.Replace(raw, " ").Trim(), null);
+        var sb = new System.Text.StringBuilder();
+        var times = new List<(int, double)>();
+        int at = 0;
+        double? pending = null;
+        foreach (Match m in WordStamp.Matches(raw))
+        {
+            Add(raw[at..m.Index]);
+            pending = Seconds(m);
+            at = m.Index + m.Length;
+        }
+        Add(raw[at..]);
+        void Add(string piece)
+        {
+            piece = Spaces.Replace(piece, " ");
+            if (sb.Length == 0) piece = piece.TrimStart();
+            if (sb.Length > 0 && sb[^1] == ' ' && piece.StartsWith(' ')) piece = piece.TrimStart();
+            if (pending is double t && piece.Trim().Length > 0)
+            {
+                int first = sb.Length + (piece.Length - piece.TrimStart().Length);
+                times.Add((first, t)); pending = null;
+            }
+            sb.Append(piece);
+        }
+        var text = sb.ToString().TrimEnd();
+        return (text, times.Count > 0 ? times.Where(x => x.Item1 < text.Length).ToArray() : null);
+    }
 
     static (List<Line>, bool) Parse(string text)
     {
@@ -107,14 +144,53 @@ internal static class Lyrics
         foreach (var raw in text.Split('\n'))
         {
             var ms = Stamp.Matches(raw);
-            var words = Stamp.Replace(raw, "").Trim();
-            if (ms.Count == 0) { if (raw.Trim().Length > 0 && !raw.TrimStart().StartsWith('[')) list.Add(new Line(-1, raw.Trim())); continue; }
+            var (words, times) = Words(Stamp.Replace(raw, ""));
+            if (ms.Count == 0) { if (raw.Trim().Length > 0 && !raw.TrimStart().StartsWith('[')) list.Add(new Line(-1, words)); continue; }
             any = true;
-            foreach (Match m in ms)
-                list.Add(new Line(int.Parse(m.Groups[1].Value) * 60 + double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), words));
+            foreach (Match m in ms) list.Add(new Line(Seconds(m), words, times));
         }
         if (any) list = list.Where(l => l.At >= 0).OrderBy(l => l.At).ToList();
         return (list, any);
+    }
+
+    /// Every line of the song playing (sorted by time when synced).
+    public static IReadOnlyList<Line> All => lines;
+    /// The lines are timed (else they're the plain words).
+    public static bool Synced => synced;
+
+    /// Index of the line being sung at `pos` seconds, or -1 before the first.
+    public static int IndexAt(IReadOnlyList<Line> all, double pos)
+    {
+        int lo = 0, hi = all.Count - 1, cur = -1;
+        while (lo <= hi) { int mid = (lo + hi) / 2; if (all[mid].At <= pos) { cur = mid; lo = mid + 1; } else hi = mid - 1; }
+        return cur;
+    }
+
+    /// How many characters of line `i` have been sung at `pos` (a fraction part way through one). Word-timed lines
+    /// follow their stamps; others are spread over the line at about singing speed (never past the next line).
+    public static float SungChars(IReadOnlyList<Line> all, int i, double pos)
+    {
+        if (i < 0 || i >= all.Count) return 0;
+        var l = all[i];
+        int n = l.Text.Length;
+        if (n == 0 || pos <= l.At) return 0;
+        double next = i + 1 < all.Count ? all[i + 1].At : l.At + Math.Max(3, n * 0.09);
+        double gap = Math.Max(0.2, next - l.At);
+        if (l.Words is { Length: > 0 } w)
+        {
+            if (pos < w[0].At) return w[0].Char * (float)Math.Clamp((pos - l.At) / Math.Max(0.05, w[0].At - l.At), 0, 1);
+            for (int k = 0; k < w.Length; k++)
+            {
+                int c1 = k + 1 < w.Length ? w[k + 1].Char : n;
+                double t1 = k + 1 < w.Length ? w[k + 1].At : Math.Min(next, w[k].At + Math.Max(0.25, (c1 - w[k].Char) * 0.09));
+                if (pos < t1 || k == w.Length - 1)
+                    return (float)(w[k].Char + (c1 - w[k].Char) * Math.Clamp((pos - w[k].At) / Math.Max(0.05, t1 - w[k].At), 0, 1));
+            }
+            return n;
+        }
+        // about 12 letters a second, but finished a little before the next line
+        double dur = Math.Clamp(n * 0.085, 0.6, Math.Max(0.2, gap * 0.92));
+        return (float)(n * Math.Clamp((pos - l.At) / dur, 0, 1));
     }
 
     /// The lines around the one being sung now: `before` lines before it, it, `after` lines after.

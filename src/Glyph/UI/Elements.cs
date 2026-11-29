@@ -12,12 +12,23 @@ internal abstract class El
     public string Action = "";          // what clicking it does (see Data.Actions)
     public string RightAction = "", WheelUp = "", WheelDown = "";
     public object? Tag;                 // what it was made from (the editor uses it)
+    public string Peek = "";            // bar task buttons: the windows (handles) whose list opens on hover
     public virtual bool Clickable => Action.Length > 0 || RightAction.Length > 0 || WheelUp.Length > 0 || WheelDown.Length > 0;
     public bool Hot;                    // under the mouse
     public float X, Y, W, H;            // set by the painter (cells or pixels)
     public virtual bool Stretch => false;   // takes all the width it's given
     public virtual IEnumerable<El> Children => Array.Empty<El>();
     public abstract void Sig(StringBuilder sb);   // describes what it shows (to spot changes)
+}
+
+/// A box its widget draws itself (smooth style), e.g. the lyrics' moving lines: a fixed size and a paint callback
+/// given the canvas and the box in pixels. `Key` describes what it shows (to spot changes while it isn't moving).
+internal sealed class DrawEl : El
+{
+    public float Width, Height;
+    public Action<Glyph.Render.Canvas, RectangleF>? Paint;
+    public string Key = "";
+    public override void Sig(StringBuilder sb) => sb.Append("draw:").Append(Key).Append('|');
 }
 
 internal sealed class TextEl : El

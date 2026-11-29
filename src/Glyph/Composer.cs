@@ -84,7 +84,7 @@ internal sealed class Composer : IDisposable
         bool others = Scene.Animated || ripples.Count > 0 || trail.Count > 0 || (Theme.Smooth && Anim.Running);
         foreach (var w in Widgets)
         {
-            if (w is VisualiserWidget v && v.Bouncing) fps = Math.Max(fps, v.Fps);
+            if (w is IOwnRate v && v.OwnRate) fps = Math.Max(fps, v.Fps);
             else if (w.Animated) others = true;
         }
         return (fps, !others);

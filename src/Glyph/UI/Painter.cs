@@ -75,6 +75,7 @@ internal sealed class Painter
                     return (Math.Max(bx.MinW, cw + 2 * bx.PadX), Math.Max(bx.MinH, ch + 2 * bx.PadY));
                 }
             case SpectrumEl sp: return (Terminal ? 16 : FontSize * 14, Terminal ? Math.Max(1, MathF.Round(sp.Rows)) : sp.Rows * LineH());
+            case DrawEl d: return Terminal ? (1, 1) : (d.Width, d.Height);
             case RowEl r when r.Vertical && !Terminal:
                 {
                     float w = 0, h = 0;
@@ -336,6 +337,9 @@ internal sealed class Painter
         float x = ox + e.X, y = oy + e.Y, w = e.W, h = e.H;
         switch (e)
         {
+            case DrawEl d:
+                d.Paint?.Invoke(c, new RectangleF(x, y, w, h));
+                break;
             case TextEl t when t.Rotate != 0:
                 {
                     // drawn as if flat in a box turned around the element's middle

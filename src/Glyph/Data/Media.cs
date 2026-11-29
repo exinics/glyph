@@ -25,6 +25,15 @@ internal static class Media
         {
             if (started) return;
             started = true;
+            // testing (snapshots): GLYPH_TEST_MEDIA="Title|Artist|seconds" pretends that song is playing from there
+            if (Environment.GetEnvironmentVariable("GLYPH_TEST_MEDIA") is { Length: > 0 } test)
+            {
+                var bits = test.Split('|');
+                Title = bits[0]; Artist = bits.Length > 1 ? bits[1] : "";
+                posSeconds = bits.Length > 2 && double.TryParse(bits[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var at) ? at : 0;
+                lenSeconds = 600; posAt = DateTime.UtcNow; HasSession = Playing = true; Version++;
+                return;
+            }
             Task.Run(async () =>
             {
                 try

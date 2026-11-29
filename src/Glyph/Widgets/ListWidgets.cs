@@ -101,68 +101,6 @@ internal sealed class ListWidget : PanelWidget
     string Edit(int n) => $"list:edit:{o.Style}:{n}:{o.List}";
 }
 
-internal sealed class LyricsOptions : PanelOptions
-{
-    public override string Type => "lyrics";
-    public LyricsOptions() { Anchor = "bottom_left"; OffsetX = 40; OffsetY = 200; Width = 380; Panel = false; }
-    [Category("Lyrics"), DisplayName("Lines before"), Description("How many sung lines to show before the current one."), Range(0, 10)] public int Before { get; set; } = 1;
-    [Category("Lyrics"), DisplayName("Lines after"), Description("How many lines to show after the current one."), Range(0, 20)] public int After { get; set; } = 2;
-    [Category("Lyrics"), DisplayName("Current colour"), Color, TypeConverter(typeof(ColorNameConverter))] public string CurrentColor { get; set; } = "bright";
-    [Category("Lyrics"), DisplayName("Other lines colour"), Color, TypeConverter(typeof(ColorNameConverter))] public string OtherColor { get; set; } = "dim";
-    [Category("Lyrics"), DisplayName("Current size"), Choices("normal", "large"), TypeConverter(typeof(ChoicesConverter))] public string CurrentSize { get; set; } = "large";
-    [Category("Lyrics"), DisplayName("Current bold")] public bool CurrentBold { get; set; } = true;
-    [Category("Lyrics"), DisplayName("Fade far lines"), Description("Lines further from the current one get fainter.")] public bool Fade { get; set; } = true;
-    [Category("Lyrics"), Description("Seconds to shift the lyrics by if they come early (negative) or late (positive)."), Range(-10, 10)] public float Offset { get; set; }
-    [Category("Lyrics"), DisplayName("Hide when nothing plays"), Description("(The widget is empty anyway while nothing plays or the words are being looked up.)")] public bool HideWhenIdle { get; set; } = true;
-}
-
-/// The words of the song playing, the line being sung highlighted (time-synced lyrics from lrclib.net).
-internal sealed class LyricsWidget : PanelWidget
-{
-    readonly LyricsOptions o;
-    public LyricsWidget(LyricsOptions o, Theme t) : base(o, t) { this.o = o; }
-
-    protected override ColEl? Build(WidgetEnv e)
-    {
-        Lyrics.Use();
-        if (!Media.HasSession && o.HideWhenIdle) return null;
-        var col = new ColEl();
-        var (lines, cur) = Lyrics.Around(o.Before, o.After, o.Offset);
-        if (lines.Count == 0) return null;   // nothing playing, looking them up, or none found: just empty
-        float maxW = o.Width > 0 ? o.Width - 4 : 360;
-        for (int i = 0; i < lines.Count; i++)
-        {
-            bool now = i == cur;
-            var size = now && o.CurrentSize == "large" ? TextSize.Large : TextSize.Normal;
-            var c = now ? T[o.CurrentColor] : T[o.OtherColor];
-            if (!now && o.Fade && cur >= 0) c = c.WithAlpha(Math.Clamp(1f - 0.3f * (Math.Abs(i - cur) - 1), 0.25f, 1f));
-            foreach (var part in Wrap(e, lines[i], maxW, size, now && o.CurrentBold))
-                col.Items.Add(new TextEl { Spans = { new Span(part, c) }, Size = size, Bold = now && o.CurrentBold, Tight = true });
-            if (i < lines.Count - 1 && !e.Painter.Terminal) col.Items.Add(new GapEl(0.25f));
-        }
-        return col;
-    }
-
-    /// Splits a line into pieces that fit `width` pixels (at spaces).
-    static List<string> Wrap(WidgetEnv e, string text, float width, TextSize size, bool bold)
-    {
-        var p = e.Painter;
-        if (p.Terminal || p.Canvas == null) return new List<string> { text };
-        float px = p.Px(size);
-        float W(string s) => Glyph.Render.FramePainter.MeasureText(p.Canvas!, s, p.Font, px, bold, 0);
-        var res = new List<string>();
-        var cur = "";
-        foreach (var word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var next = cur.Length == 0 ? word : cur + " " + word;
-            if (cur.Length > 0 && W(next) > width) { res.Add(cur); cur = word; }
-            else cur = next;
-        }
-        if (cur.Length > 0) res.Add(cur);
-        return res.Count > 0 ? res : new List<string> { text };
-    }
-}
-
 /// The settings window's editor for a list widget's items: the list file as text, one item per line.
 internal sealed class ListItemsEditor : UITypeEditor
 {

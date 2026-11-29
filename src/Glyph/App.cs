@@ -164,6 +164,19 @@ internal sealed class App : ApplicationContext
                     if (bits.Length == 2) Glyph.Data.Tasks.Do(bits[0], bits[1].Split(',').Select(x => long.TryParse(x, out var v) ? new IntPtr(v) : IntPtr.Zero).Where(x => x != IntPtr.Zero).ToList());
                     return true;
                 }
+            case "taskpeek":   // hover|click:<handles>|x,y,w,h|edge|picture width (from the bar)
+                {
+                    var bits = arg.Split('|');
+                    int colon = bits[0].IndexOf(':');
+                    if (colon < 0 || bits.Length < 3) return true;
+                    var peekKind = bits[0][..colon];
+                    var wins = bits[0][(colon + 1)..].Split(',').Select(x => long.TryParse(x, out var v) ? new IntPtr(v) : IntPtr.Zero).Where(x => x != IntPtr.Zero).ToList();
+                    var n = bits[1].Split(',').Select(x => int.TryParse(x, out var v) ? v : 0).ToArray();
+                    if (n.Length < 4) return true;
+                    int width = bits.Length > 3 && int.TryParse(bits[3], out var pw) ? pw : 220;
+                    Glyph.Ui.TaskPeek.Show(peekKind, wins, new Rectangle(n[0], n[1], n[2], n[3]), bits[2], width);
+                    return true;
+                }
             case "trayicon":
                 {
                     int bar = arg.LastIndexOf('|');
