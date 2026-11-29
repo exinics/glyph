@@ -406,6 +406,14 @@ internal sealed class Engine
         bool onlyWallpaper = animated && comp.Scene.Animated && !comp.OverlayMoving && !comp.Scene.CursorOn && !mouseBusy;
         int fps = onlyWallpaper ? Perf.Current.WallpaperRate(refresh, comp.Scene.Fps)
                 : animated || comp.Scene.CursorOn ? deskFps : !mouseBusy ? Math.Min(deskFps, 10) : Perf.Current.Fps.Trim() == "max" ? refresh : Math.Min(deskFps, 30);
+        // a visualiser's bars move at its own Frame rate (still within the preset's limit): alone, that's the rate;
+        // with other things moving, it can only raise it
+        var (visFps, visAlone) = comp.VisualiserRate();
+        if (visFps > 0 && !comp.Scene.CursorOn)
+        {
+            int visRate = Math.Max(1, Math.Min(visFps, Perf.Current.FrameRate(refresh, visFps)));
+            fps = visAlone && !mouseBusy ? visRate : Math.Max(fps, visRate);
+        }
         if (!draw) { f.Last = now; return (false, fps); }
 
         if (!FullFrame(f, comp, r, now, rc, mx, my, area, mayskip: true)) return (false, fps);

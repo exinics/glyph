@@ -13,6 +13,7 @@ internal static class Lyrics
 
     static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(10) };
     static string key = "";
+    static long retryAt;   // after a failed look-up: when to try that song again (0 = not waiting)
     static volatile List<Line> lines = new();
     static volatile bool synced;
     public static volatile int Version;
@@ -28,10 +29,11 @@ internal static class Lyrics
         Media.Use();
         if (!Media.HasSession) { if (key.Length > 0) { key = ""; lines = new(); Status = ""; Version++; } return; }
         string title = Media.Title, artist = Media.Artist, album = Media.Album;
-        double len = Media.Length;
+        double len = Media.TrackLength;
         if (title.Length == 0) return;
         var k = $"{artist}\n{title}";
-        if (k == key) return;
+        if (k == key && (Interlocked.Read(ref retryAt) == 0 || Environment.TickCount64 < Interlocked.Read(ref retryAt))) return;
+        Interlocked.Exchange(ref retryAt, 0);
         key = k; lines = new(); synced = false; Status = "looking…"; Version++;
         _ = Task.Run(() => Fetch(k, title, artist, album, len));
     }
@@ -51,17 +53,22 @@ internal static class Lyrics
             if (File.Exists(cache)) text = await File.ReadAllTextAsync(cache);
             else
             {
-                // wait for the length to arrive (the timeline comes a moment after the title)
-                for (int i = 0; i < 10 && Media.Length <= 0 && key == k; i++) await Task.Delay(300);
-                len = Media.Length > 0 ? Media.Length : len;
+                // wait for this song's length (the timeline usually comes a moment after the title); without it the
+                // look-up goes without a length rather than with the last song's
+                for (int i = 0; i < 10 && Media.TrackLength <= 0 && key == k; i++) await Task.Delay(300);
+                len = Media.TrackLength > 0 ? Media.TrackLength : len;
                 string Q(string s) => Uri.EscapeDataString(s);
                 var url = $"https://lrclib.net/api/get?track_name={Q(title)}&artist_name={Q(artist)}" + (album.Length > 0 ? $"&album_name={Q(album)}" : "") + (len > 0 ? $"&duration={Math.Round(len)}" : "");
+                // only a 404 means "not there"; any other error (busy, rate-limited, down) is tried again later, not cached
                 using (var r = await http.GetAsync(url))
+                {
                     if (r.IsSuccessStatusCode) text = Pick(JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement);
+                    else if (r.StatusCode != System.Net.HttpStatusCode.NotFound) throw new HttpRequestException($"lrclib said {(int)r.StatusCode}");
+                }
                 if (text.Length == 0)
                 {
                     using var r2 = await http.GetAsync($"https://lrclib.net/api/search?track_name={Q(title)}&artist_name={Q(artist)}");
-                    if (r2.IsSuccessStatusCode)
+                    if (!r2.IsSuccessStatusCode) throw new HttpRequestException($"lrclib search said {(int)r2.StatusCode}");
                     {
                         var arr = JsonDocument.Parse(await r2.Content.ReadAsStringAsync()).RootElement;
                         if (arr.ValueKind == JsonValueKind.Array)
@@ -79,7 +86,7 @@ internal static class Lyrics
         catch (Exception e)
         {
             Log.Write("lyrics: " + e.Message);
-            if (key == k) { Status = "lyrics unavailable"; Version++; key = ""; }   // try again next time it's asked for
+            if (key == k) { Status = "lyrics unavailable"; Version++; Interlocked.Exchange(ref retryAt, Environment.TickCount64 + 60_000); }   // try again in a minute (not 4 times a second)
         }
     }
 

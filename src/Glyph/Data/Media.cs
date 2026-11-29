@@ -62,7 +62,10 @@ internal static class Media
         try
         {
             var p = await s.TryGetMediaPropertiesAsync();
-            Title = p.Title ?? ""; Artist = p.Artist ?? ""; Album = p.AlbumTitle ?? "";
+            var newTitle = p.Title ?? ""; var newArtist = p.Artist ?? "";
+            // a change from one song to another: its timeline hasn't been seen yet (the first song's was read on attach)
+            if (Title.Length > 0 && (newTitle != Title || newArtist != Artist)) track++;
+            Title = newTitle; Artist = newArtist; Album = p.AlbumTitle ?? "";
             Version++;
             Bitmap? art = null;
             if (p.Thumbnail != null)
@@ -91,12 +94,17 @@ internal static class Media
         {
             var t = s.GetTimelineProperties();
             posSeconds = t.Position.TotalSeconds; lenSeconds = (t.EndTime - t.StartTime).TotalSeconds; posAt = DateTime.UtcNow;
+            timelineTrack = track;
             Version++;
         }
         catch { }
     }
 
     public static double Length => lenSeconds;
+    /// The song's length once a timeline has arrived for it (after its title did), else 0: right after a change of song
+    /// `Length` can still be the last song's.
+    public static double TrackLength => timelineTrack == track ? lenSeconds : 0;
+    static volatile int track, timelineTrack;
     public static double Position => Playing ? Math.Min(lenSeconds, posSeconds + (DateTime.UtcNow - posAt).TotalSeconds) : posSeconds;
     public static float Progress { get { Use(); return lenSeconds > 0 ? (float)Math.Clamp(Position / lenSeconds, 0, 1) : 0f; } }
 

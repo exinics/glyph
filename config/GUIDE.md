@@ -683,6 +683,8 @@ See 6g.
 | `halo` | `"none"` | colour name or hex | **Halo.** Smooth style: a soft blur of this colour behind every widget's text and shapes, so light text stays readable on a light wallpaper (e.g. black). none = no halo. Each widget can change it (Glow & halo). |
 | `halo_size` | `6` | 0.5 to 60 | **Halo size.** How far the halo spreads, in pixels. |
 | `halo_strength` | `0.7` | 0 to 2 | **Halo strength.** How dark (strong) it is: 0 = none, 1 = full, up to 2 = a second, tighter layer for very light wallpapers. |
+| `halo_where` | `"everywhere"` | everywhere, needed | **Halo where.** everywhere = behind all text. needed = only where the wallpaper behind is about as light as the text (or as dark, for dark text), e.g. over mist or sky but not over dark trees; panel glass counts too. |
+| `halo_reach` | `0.45` | 0.1 to 0.9 | **Halo closeness.** With Halo where = needed: how close the wallpaper's lightness must be to the text's for the halo to show (0.1 = only almost the same, 0.8 = nearly everywhere). |
 | `glow` | `"none"` |  | **Glow.** Smooth style: things light up like neon or an old screen. self = each thing glows in its own colours, or a colour = everything glows in that colour. none = no glow. Each widget can change it (Glow & halo). |
 | `glow_size` | `8` | 0.5 to 80 | **Glow size.** How far the glow spreads, in pixels. |
 | `glow_strength` | `0.8` | 0 to 3 | **Glow strength.** How bright the glow is (up to 3 = blinding). |

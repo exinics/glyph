@@ -450,6 +450,7 @@ internal sealed class App : ApplicationContext
         if (planKey == wePlanKey) return;
         wePlanKey = planKey;
         weAsked.Clear();
+        Glyph.Ui.Notice.Dismiss();   // questions about the old plan no longer apply
         weShowing = Glyph.Data.WallpaperEngine.ShowingOn();
         foreach (var sc in Screens.All())
         {
@@ -508,11 +509,12 @@ internal sealed class App : ApplicationContext
         var mode = s.WallpaperEngineHidden;
         if (mode == "leave") return;
         bool indexKnown = covered.All(c => Glyph.Data.WallpaperEngine.MonitorIndex(c) != null) || Screens.All().Count == 1;
-        bool onlySome = visible.Count > 0;   // it also shows somewhere it's seen: closing it would take that away too
+        // it also shows somewhere it's seen, or a theme needs it (maybe just being opened): closing it would take that away
+        bool onlySome = visible.Count > 0 || weScreens.Count > 0;
         void Remove()
         {
             foreach (var c in covered) Glyph.Data.WallpaperEngine.Remove(WeIndex(c));
-            tray.ShowBalloonTip(4000, "Wallpaper Engine", $"Took its wallpaper off {Screens_(covered)}" + (onlySome ? "; it keeps showing on the others." : "; it's still running (quit it from its tray icon to free its memory)."), ToolTipIcon.Info);
+            tray.ShowBalloonTip(4000, "Wallpaper Engine", $"Took its wallpaper off {Screens_(covered)}" + (visible.Count > 0 ? "; it keeps showing on the others." : weScreens.Count > 0 ? "; it keeps running for the theme's wallpaper." : "; it's still running (quit it from its tray icon to free its memory)."), ToolTipIcon.Info);
         }
         void Close()
         {
@@ -532,11 +534,11 @@ internal sealed class App : ApplicationContext
 
         var buttons = new List<(string label, Action act, string remember)>();
         if (!onlySome) buttons.Add(("Close Wallpaper Engine (Glyph asks it to quit)", Close, "close"));
-        if (indexKnown) buttons.Add(($"Take its wallpaper off {Screens_(covered)} only (it keeps running" + (onlySome ? " for the others)" : ")"), Remove, "remove"));
+        if (indexKnown) buttons.Add(($"Take its wallpaper off {Screens_(covered)} only (it keeps running" + (onlySome ? " for the other screens)" : ")"), Remove, "remove"));
         buttons.Add(("Leave it running", () => { }, "leave"));
         Glyph.Ui.Notice.Show("Wallpaper Engine",
             $"Wallpaper Engine is playing a wallpaper on {Screens_(covered)}, but the theme “{s.Theme}” draws its own background there, so you can't see it. It still uses your graphics card." +
-            (onlySome ? $"\n\nIt also shows on {Screens_(Screens.All().Where(x => visible.Contains(x.Number)))}, where you can still see it." : "") +
+            (visible.Count > 0 ? $"\n\nIt also shows on {Screens_(Screens.All().Where(x => visible.Contains(x.Number)))}, where you can still see it." : "") +
             "\n\nYou can close it yourself (right-click its icon next to the clock > Quit), or Glyph can do something now:",
             buttons.Select(b => b.label).ToArray(),
             (k, remember) =>

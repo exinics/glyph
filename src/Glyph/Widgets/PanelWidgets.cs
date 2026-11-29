@@ -290,7 +290,9 @@ internal abstract class PanelWidget : Widget
             if (hot) c.Fill(Bounds, T[P.BoxHoverColor], radius, 0.25f);
             c.Stroke(Bounds, Border, P.BoxBorderWidth(T), radius);
         }
-        Glyph.Render.Aura.Draw(c, Aura, ((object)this, AuraKey), () =>
+        // a halo shown only where needed also looks at the glass behind the text
+        var aura = P.Panel ? Aura with { Glass = PanelBg, GlassOpacity = P.BoxOpacity(T) } : Aura;
+        Glyph.Render.Aura.Draw(c, aura, ((object)this, AuraKey), () =>
         {
             if (title.Length > 0)
                 c.Text(title, new RectangleF(Bounds.X + pad, Bounds.Y + pad * 0.8f, Bounds.Width - 2 * pad, titleH), Accent, p.Font, p.Px(TextSize.Title), ui.BoldTitles);
@@ -586,12 +588,12 @@ internal sealed class WeatherWidget : PanelWidget
         var col = new ColEl();
         if (o.City.Trim().Length == 0 && o.Latitude == 0 && o.Longitude == 0)
         {
-            col.Items.Add(new TextEl("set your city", Text) { Size = TextSize.Large, Action = $"weather:city:{o.Name}" });
-            col.Items.Add(new TextEl("click to type it in", Dim) { Size = TextSize.Small, Action = $"weather:city:{o.Name}" });
+            col.Items.Add(new TextEl("set your city", Text) { Size = TextSize.Large, Action = $"weather:city:{T.Name}|{o.Name}" });
+            col.Items.Add(new TextEl("click to type it in", Dim) { Size = TextSize.Small, Action = $"weather:city:{T.Name}|{o.Name}" });
             return col;
         }
         Weather.Configure(o.City, o.Latitude, o.Longitude, o.Units == "fahrenheit");
-        col.Items.Add(new TextEl { Spans = S(o.Line, Text), Size = TextSize.Large, Action = o.OnClick.Length == 0 ? $"weather:city:{o.Name}" : "" });
+        col.Items.Add(new TextEl { Spans = S(o.Line, Text), Size = TextSize.Large, Action = o.OnClick.Length == 0 ? $"weather:city:{T.Name}|{o.Name}" : "" });
         if (o.Detail.Length > 0 && Weather.Days.Count > 0) col.Items.Add(new TextEl { Spans = S(o.Detail, Dim), Size = TextSize.Small });
         if (o.Days > 0 && Weather.Days.Count > 1)
         {

@@ -38,5 +38,7 @@ internal sealed class VisualiserWidget : PanelWidget
     }
 
     public override bool Animated => base.Animated || Spectrum.Moving;
+    /// Moving only because of its bars (the desktop then runs at its own Frame rate).
+    public bool Bouncing => Spectrum.Moving && !base.Animated;
     public int Fps => o.Fps;
 }

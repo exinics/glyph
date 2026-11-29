@@ -77,6 +77,18 @@ internal sealed class Composer : IDisposable
 
     /// True while something on screen moves by itself (so frames must keep coming).
     public bool Animated => Scene.Animated || Widgets.Any(w => w.Animated) || ripples.Count > 0 || trail.Count > 0 || (Theme.Smooth && Anim.Running);
+    /// The frame rate the moving visualisers ask for (the highest; 0 = none moving), and whether nothing else moves.
+    public (int fps, bool alone) VisualiserRate()
+    {
+        int fps = 0;
+        bool others = Scene.Animated || ripples.Count > 0 || trail.Count > 0 || (Theme.Smooth && Anim.Running);
+        foreach (var w in Widgets)
+        {
+            if (w is VisualiserWidget v && v.Bouncing) fps = Math.Max(fps, v.Fps);
+            else if (w.Animated) others = true;
+        }
+        return (fps, !others);
+    }
     /// Something drawn with the widgets (smooth layer) is moving: they can't be reused from the last frame.
     public bool OverlayMoving => Widgets.Any(w => w.Animated) || ripples.Count > 0 || trail.Count > 0 || (Theme.Smooth && Anim.Running) || selecting;
     /// False = the widgets are known not to have changed: skip laying them out (smooth themes).
@@ -233,7 +245,10 @@ internal sealed class Composer : IDisposable
     };
 
     /// Backdrop gradient or picture (a solid colour is just the clear colour).
-    public void DrawBackdrop(Canvas c)
+    public void DrawBackdrop(Canvas c) => DrawBackdrop(c, false);
+
+    /// forMask: for the halos' copy of the backdrop (no fine patterns).
+    void DrawBackdrop(Canvas c, bool forMask)
     {
         var b = Scene.Options.Backdrop;
         var area = new RectangleF(0, 0, Env.W, Env.H);
@@ -256,6 +271,7 @@ internal sealed class Composer : IDisposable
                 c.Gradient(area, b.TintFade == "bottom" ? new List<Rgba> { clear, full } : new List<Rgba> { full, clear }, 90, false);
             }
         }
+        if (forMask) return;
         Patterns.Fill(c, area, b.Pattern, Theme[b.PatternColor], b.PatternOpacity, b.PatternSpacing, b.PatternSize);
         Patterns.Fill(c, area, b.Pattern2, Theme[b.Pattern2Color], b.Pattern2Opacity, b.Pattern2Spacing, b.Pattern2Size);
     }
@@ -277,8 +293,13 @@ internal sealed class Composer : IDisposable
         if (Theme.Smooth) DrawLinks(c);
         // spotlights in frames follow the mouse; a widget that's growing under the mouse is drawn last (on top)
         FramePainter.Mouse = Env.MouseOn ? new PointF(Env.MouseX, Env.MouseY) : null;
+        // what a widget that fails part-way must be put back to: the display scale and the frame (not a glow's picture)
+        var transform0 = c.Dc.Transform;
+        var target0 = c.Dc.Target;
         try
         {
+            try { PrepareHaloMask(c, target0, transform0); }
+            catch (Exception ex) { c.DropHaloMask(); if (drawErrors.Add("halomask")) Log.Write("halo mask: " + ex.Message); try { c.Dc.Target = target0; c.Dc.Transform = transform0; } catch { } }
             foreach (var w in Widgets.Where(w => !w.OnTop).Concat(Widgets.Where(w => w.OnTop)))
             {
                 UseFont(w); var ww = w;
@@ -289,7 +310,7 @@ internal sealed class Composer : IDisposable
                 bool still = w.LastSig != null && !w.Animated && !Anim.Running && !(w.MouseOver && (w.FollowsMouse || (Theme.Smooth && Theme.AnySpotlight)));
                 // only widgets with a glow/halo are kept as pictures: redrawing the others costs little, keeping
                 // every widget cost 10-20 MB for almost no CPU
-                w.AuraKey = still && aura.Any ? w.LastSig + "|" + w.Bounds + "|" + w.Hover : null;
+                w.AuraKey = still && aura.Any ? w.LastSig + "|" + w.Bounds + "|" + w.Hover + "|" + c.HaloMaskKey : null;
                 // panels add the halo / glow around their contents themselves (not around their glass); others whole
                 try { Anim.Apply(c, w, () => { if (ww is PanelWidget) ww.DrawVector(c, Env); else Aura.Draw(c, aura, () => ww.DrawVector(c, Env), ww, ww.AuraKey); }); }
                 catch (Exception ex)
@@ -297,16 +318,50 @@ internal sealed class Composer : IDisposable
                     // one widget failing mustn't take the others with it
                     var key = (w.Opt?.Name ?? w.GetType().Name) + ex.Message;
                     if (drawErrors.Add(key)) Log.Write($"widget {w.Opt?.Type} \"{w.Opt?.Name}\" failed to draw: {ex}");
-                    try { c.Dc.Transform = System.Numerics.Matrix3x2.Identity; } catch { }
+                    try { c.Dc.Target = target0; c.Dc.Transform = transform0; } catch { }
                 }
                 // several glows/halos in one batch can make Direct2D fail the whole frame (seen with ~10 of them):
                 // hand each one to the GPU on its own
                 if (aura.Any) try { c.Dc.Flush(out _, out _); } catch (Exception fx) { if (drawErrors.Add("flush" + w.Opt?.Name)) Log.Write($"widget \"{w.Opt?.Name}\" glow: {fx.Message}"); }
             }
         }
-        finally { FramePainter.Mouse = null; }
+        finally { FramePainter.Mouse = null; target0?.Dispose(); }
         UseFont(null);
         if (!SelectionApart) DrawSelectionVector(c);
+    }
+
+    /// Halo where = needed: a small copy of the backdrop (what's behind the widgets, also when Wallpaper Engine
+    /// draws it live: then its preview picture stands in) for the halos to compare the text with. Rebuilt only
+    /// when the backdrop, the text colour or the size changes.
+    void PrepareHaloMask(Canvas c, Vortice.Direct2D1.ID2D1Image? target, System.Numerics.Matrix3x2 t0)
+    {
+        var ui = Theme.Options.Ui;
+        if (!Theme.Smooth || ui.HaloWhere != "needed" || ui.Halo == "none" && Widgets.All(w => w.Opt == null || w.Opt.Halo is "" or "auto" or "none"))
+        { if (c.HaloMask != null) c.DropHaloMask(); return; }
+        using var tb = target?.QueryInterfaceOrNull<Vortice.Direct2D1.ID2D1Bitmap>();
+        if (tb == null) { c.DropHaloMask(); return; }
+        var px = tb.PixelSize;
+        const float S = 8;
+        var b = Scene.Options.Backdrop;
+        string key = $"{px.Width}x{px.Height}|{t0}|{b.Type}|{b.File}|{b.Fit}|{b.Engine}|{b.Dim}|{b.Color}={Theme[b.Color]}|{string.Join(",", b.Colors.Select(n => Theme[n].ToString()))}|{b.Angle}|{b.Shape}|{b.Tint}={Theme[b.Tint]}|{b.TintAmount}|{b.TintFade}|{Theme[ui.TextColor]}|{ui.HaloReach}";
+        c.HaloMaskText = Theme[ui.TextColor]; c.HaloMaskReach = ui.HaloReach; c.HaloMaskScale = S;
+        if (c.HaloMask != null && c.HaloMaskKey == key) return;
+        c.DropHaloMask();
+        var dc = c.Dc;
+        var mask = dc.CreateBitmap(new Vortice.Mathematics.SizeI(Math.Max(1, (int)MathF.Ceiling(px.Width / S)), Math.Max(1, (int)MathF.Ceiling(px.Height / S))), IntPtr.Zero, 0,
+            new Vortice.Direct2D1.BitmapProperties1(new Vortice.DCommon.PixelFormat(Vortice.DXGI.Format.B8G8R8A8_UNorm, Vortice.DCommon.AlphaMode.Premultiplied), 96, 96, Vortice.Direct2D1.BitmapOptions.Target));
+        bool live = LiveEngine;
+        try
+        {
+            dc.Target = mask;
+            dc.Transform = t0 * System.Numerics.Matrix3x2.CreateScale(1 / S);
+            var bg = Theme[b.Color];
+            dc.Clear(new Vortice.Mathematics.Color4(bg.R / 255f, bg.G / 255f, bg.B / 255f, 1));
+            LiveEngine = false;
+            DrawBackdrop(c, forMask: true);
+        }
+        finally { LiveEngine = live; dc.Target = target; dc.Transform = t0; }
+        c.HaloMask = mask; c.HaloMaskKey = key;
     }
 
     /// The engine draws the smooth selection box by itself (over a kept frame) instead of with the widgets.

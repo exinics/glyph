@@ -198,6 +198,12 @@ Glyph\
   (clips, legend gaps, fades) fed to several effects fails the frame with D2DERR_LAYER_ALREADY_IN_USE (EndDraw result,
   now logged as "drawing failed"), hence the bitmap; an empty recording has no bounds (skipped); Composer flushes
   after each widget with an aura. Patterns now fill one path geometry instead of hundreds of rectangles.
+  [ui] halo_where = "needed" (+ halo_reach): the Composer draws the backdrop once into a 1/8-size bitmap
+  (`Canvas.HaloMask`; Wallpaper Engine = its preview picture, also while live; no patterns), rebuilt only when its key
+  changes. The halo then goes through ColorMatrix (backdrop lightness, mixed with a panel's glass by its opacity, ->
+  alpha: 1 when as light as the text, 0 once `reach` + 0.25 darker; reversed for dark text) -> blur -> AffineTransform2D
+  (x8, minus the picture's origin) -> Composite DestinationIn. Gotcha: `dc.Target is ID2D1Bitmap` is always false
+  in Vortice (wrapper type): use QueryInterfaceOrNull.
 - **Performance** (measured live on the 680M laptop, "highest" preset, 2026-11-28; before → after): ember 77 → 9 %
   of a core at ~55 fps, grove 8.9 → ~2 %, neon 5.4 → ~4 %; RAM neon 175 → 123 MB. How: (1) widget contents are
   checked for changes 4×/s (`Surface.SigAt`, bar `BarSigAt`), not every tick; (2) while only the wallpaper layers

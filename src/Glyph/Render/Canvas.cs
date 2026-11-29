@@ -216,15 +216,18 @@ internal sealed class Canvas : IDisposable
         if (dim > 0) Fill(area, new Rgba(0, 0, 0), 0, dim);
     }
 
-    static readonly Dictionary<string, System.Drawing.Size> pictureSizes = new();
+    static readonly Dictionary<string, (DateTime written, System.Drawing.Size size)> pictureSizes = new();
 
-    /// A picture's size without decoding it all (cached).
+    /// A picture's size without decoding it all (cached until the file changes, like the pictures themselves).
     static System.Drawing.Size PictureSize(string path)
     {
-        if (pictureSizes.TryGetValue(path, out var s)) return s;
+        DateTime written;
+        try { written = File.GetLastWriteTimeUtc(path); } catch { written = default; }
+        if (pictureSizes.TryGetValue(path, out var c) && c.written == written) return c.size;
+        System.Drawing.Size s;
         try { using var fs = File.OpenRead(path); using var img = Image.FromStream(fs, false, false); s = img.Size; }
         catch { s = new System.Drawing.Size(1, 1); }
-        pictureSizes[path] = s;
+        pictureSizes[path] = (written, s);
         return s;
     }
 
@@ -286,8 +289,19 @@ internal sealed class Canvas : IDisposable
     public Aura.Kept KeptFor(object owner) { if (!kept.TryGetValue(owner, out var k)) kept[owner] = k = new Aura.Kept(); return k; }
     public void ForgetKept(object owner) { if (kept.Remove(owner, out var k)) k.Dispose(); }
 
+    /// For halos shown only where needed (theme [ui] halo_where = "needed"): a small copy of the backdrop
+    /// (one pixel per HaloMaskScale target pixels), the text colour it's compared with and how close counts.
+    /// Null = halos everywhere. Set by the Composer before the widgets are drawn.
+    public ID2D1Bitmap1? HaloMask;
+    public string HaloMaskKey = "";
+    public float HaloMaskScale = 8, HaloMaskReach = 0.45f;
+    public Rgba HaloMaskText;
+
+    public void DropHaloMask() { HaloMask?.Dispose(); HaloMask = null; HaloMaskKey = ""; }
+
     public void Reset()
     {
+        DropHaloMask();
         foreach (var k in kept.Values) k.Dispose();
         kept.Clear();
         foreach (var b in bitmaps.Values) b.bmp.Dispose();

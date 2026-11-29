@@ -11,6 +11,12 @@ internal readonly record struct AuraLook(Rgba? Halo, float HaloSize, float HaloS
 {
     public bool Any => Halo.HasValue || GlowSelf || Glow.HasValue;
 
+    /// The halo shows only where the backdrop is about as light as the text (Canvas.HaloMask).
+    public bool HaloWhereNeeded { get; init; }
+    /// Glass under the contents (a panel's fill): mixed into the backdrop's lightness by its opacity.
+    public Rgba Glass { get; init; }
+    public float GlassOpacity { get; init; }
+
     /// The look from a theme's [ui] and a widget's own settings ("auto" = the theme's, "none" = off).
     public static AuraLook From(Theme t, string halo, float haloSize, float haloStrength, string glow, float glowSize, float glowStrength)
     {
@@ -18,7 +24,8 @@ internal readonly record struct AuraLook(Rgba? Halo, float HaloSize, float HaloS
         string h = halo is "" or "auto" ? ui.Halo : halo, g = glow is "" or "auto" ? ui.Glow : glow;
         return new AuraLook(
             h == "none" ? null : t[h], haloSize > 0 ? haloSize : ui.HaloSize, haloStrength >= 0 ? haloStrength : ui.HaloStrength,
-            g == "self", g is "none" or "self" ? null : t[g], glowSize > 0 ? glowSize : ui.GlowSize, glowStrength >= 0 ? glowStrength : ui.GlowStrength);
+            g == "self", g is "none" or "self" ? null : t[g], glowSize > 0 ? glowSize : ui.GlowSize, glowStrength >= 0 ? glowStrength : ui.GlowStrength)
+        { HaloWhereNeeded = ui.HaloWhere == "needed" };
     }
 }
 
@@ -108,7 +115,27 @@ internal static class Aura
                 boost.SetInputEffect(0, sh, true);
                 using var fade = new ColorMatrix(dc) { Matrix = Scale(Math.Min(1, a.HaloStrength * 0.6f)) };
                 fade.SetInputEffect(0, boost, true);
-                dc.DrawImage(fade);
+                if (a.HaloWhereNeeded && c.HaloMask is { } mask)
+                {
+                    // the small backdrop copy -> "how much a halo is needed here" in its alpha, softened, laid over
+                    // this picture (which starts at x0, y0 of the target) and kept only there (DestinationIn)
+                    using var need = new ColorMatrix(dc) { Matrix = Need(c.HaloMaskText, h, c.HaloMaskReach, a.Glass, a.GlassOpacity) };
+                    need.SetValue(2, true);
+                    need.SetInput(0, mask, true);
+                    using var soft = new GaussianBlur(dc) { StandardDeviation = 1.2f, BorderMode = BorderMode.Hard };
+                    soft.SetInputEffect(0, need, true);
+                    using var place = new AffineTransform2D(dc)
+                    {
+                        TransformMatrix = Matrix3x2.CreateScale(c.HaloMaskScale) * Matrix3x2.CreateTranslation(-x0, -y0),
+                        BorderMode = BorderMode.Hard,   // interpolation defaults to linear
+                    };
+                    place.SetInputEffect(0, soft, true);
+                    using var keep = new Composite(dc) { Mode = CompositeMode.DestinationIn };
+                    keep.SetInputEffect(0, fade, true);
+                    keep.SetInputEffect(1, place, true);
+                    dc.DrawImage(keep);
+                }
+                else dc.DrawImage(fade);
             }
             dc.DrawImage(src);
             if (a.GlowStrength > 0 && (a.GlowSelf || a.Glow.HasValue))
@@ -202,6 +229,24 @@ internal static class Aura
     public static void Draw(Canvas c, AuraLook a, (object owner, string? key) keep, Action draw) => Draw(c, a, draw, keep.owner, keep.key);
 
     static Vector4 Vec(Rgba c, float a) => new(c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f * a);
+
+    /// Lightness (0-1) as the eye sees it, of a colour's (gamma-encoded) channels.
+    const float LR = 0.2126f, LG = 0.7152f, LB = 0.0722f;
+    static float Light(Rgba c) => (LR * c.R + LG * c.G + LB * c.B) / 255f;
+
+    /// Backdrop colour -> alpha = how much a halo is needed: 1 where the backdrop (mixed with any glass over it)
+    /// is as light as the text, fading to 0 once it's `reach` darker (or lighter, when the halo is lighter
+    /// than the text). One straight line through the lightness, so a colour matrix does it.
+    static Vortice.Mathematics.Matrix5x4 Need(Rgba text, Rgba halo, float reach, Rgba glass, float glassOpacity)
+    {
+        const float soft = 0.25f;   // the width of the fade, in lightness
+        float t = Light(text), o = Math.Clamp(glassOpacity, 0, 1), sign = t >= Light(halo) ? 1 : -1;
+        // L' = L (1 - o) + glass o;  need = sign (L' - (t - sign reach)) / soft
+        float k = sign * (1 - o) / soft;
+        float b = sign * (Light(glass) * o - (t - sign * reach)) / soft;
+        // rows = input R, G, B, A, 1; columns = output R, G, B, A
+        return new(1, 0, 0, k * LR, 0, 1, 0, k * LG, 0, 0, 1, k * LB, 0, 0, 0, 0, 0, 0, 0, b);
+    }
 
     /// Fades by k (the effect works on straight colours, so only alpha is scaled).
     static Vortice.Mathematics.Matrix5x4 Scale(float k) => new(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, k, 0, 0, 0, 0);

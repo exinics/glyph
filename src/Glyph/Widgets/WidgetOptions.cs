@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text;
 using Glyph.Options;
+using Tomlyn;
 
 namespace Glyph.Widgets;
 
@@ -67,6 +68,57 @@ internal sealed class WidgetsFile
             Binder.WriteValues(sb, o);
         }
         SafeFile.Write(FilePath(theme), sb.ToString());
+    }
+
+    /// The city of one weather widget (the one named `name`, else the first): City, or "" when there's none.
+    public static string? CityOf(string theme, string name) => FindWeather(theme, name)?.city;
+
+    /// Sets one weather widget's city by changing only its own lines, so everything else in widgets.toml (other
+    /// widgets, comments, values this build doesn't know) stays exactly as written. `clearPlace` also sets its
+    /// latitude/longitude to 0 so the city is looked up. False when the file can't be changed safely this way.
+    public static bool SetCity(string theme, string name, string city, bool clearPlace)
+    {
+        var found = FindWeather(theme, name);
+        if (found == null) return false;
+        var (_, index, count, text) = found.Value;
+        var nl = text.Contains("\r\n") ? "\r\n" : "\n";
+        var lines = text.Replace("\r\n", "\n").Split('\n').ToList();
+        var header = new System.Text.RegularExpressions.Regex(@"^\s*\[\[?\s*[A-Za-z0-9_.""' -]+\s*\]\]?\s*(#.*)?$");
+        var widget = new System.Text.RegularExpressions.Regex(@"^\s*\[\[\s*widget\s*\]\]\s*(#.*)?$");
+        var heads = Enumerable.Range(0, lines.Count).Where(i => widget.IsMatch(lines[i])).ToList();
+        if (heads.Count != count) return false;   // some widgets written another way (e.g. inline tables): leave the file alone
+        int start = heads[index] + 1, end = start;
+        while (end < lines.Count && !header.IsMatch(lines[end])) end++;
+        void Set(string key, string value, bool add)
+        {
+            var re = new System.Text.RegularExpressions.Regex(@"^(\s*)" + key + @"\s*=");
+            for (int i = start; i < end; i++)
+            {
+                var m = re.Match(lines[i]);
+                if (m.Success) { lines[i] = m.Groups[1].Value + key + " = " + value; return; }
+            }
+            if (add) { lines.Insert(start, $"{key} = {value}"); end++; }
+        }
+        Set("city", Binder.Quote(city), true);
+        if (clearPlace) { Set("latitude", "0", false); Set("longitude", "0", false); }
+        SafeFile.Write(FilePath(theme), string.Join(nl, lines));
+        return true;
+    }
+
+    /// The weather widget named `name` (else the first weather widget) in a theme's widgets.toml, read straight from
+    /// the file: its city, its position among all the [[widget]] tables, how many there are, and the file's text.
+    static (string city, int index, int count, string text)? FindWeather(string theme, string name)
+    {
+        var path = FilePath(theme);
+        if (!File.Exists(path)) return null;
+        var text = File.ReadAllText(path);
+        var doc = Tomlyn.Toml.Parse(text, path);
+        if (doc.HasErrors || !doc.ToModel().TryGetValue("widget", out var v) || v is not Tomlyn.Model.TomlTableArray arr) return null;
+        static string S(Tomlyn.Model.TomlTable t, string k) => t.TryGetValue(k, out var x) && x is string s ? s : "";
+        int k = -1;
+        for (int i = 0; i < arr.Count && k < 0; i++) if (S(arr[i], "type") == "weather" && S(arr[i], "name") == name) k = i;
+        for (int i = 0; i < arr.Count && k < 0; i++) if (S(arr[i], "type") == "weather") k = i;
+        return k < 0 ? null : (S(arr[k], "city"), k, arr.Count, text);
     }
 }
 

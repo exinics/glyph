@@ -103,19 +103,22 @@ internal static class Actions
                         else if (parts.Length >= 4 && parts[0] == "edit" && int.TryParse(parts[2], out var k)) Lists.Edit(parts[1], string.Join(":", parts[3..]), k);
                         return;
                     }
-                case "weather":   // weather:city:<widget name> = ask for the city and save it to that weather widget
+                case "weather":   // weather:city:<theme>|<widget name> = ask for the city and save it to that theme's weather widget
                     {
                         if (!arg.StartsWith("city:")) return;
-                        var wname = arg[5..];
-                        var theme = Glyph.Ui.Prompt.Theme;
-                        if (theme == null) return;
-                        var file = Glyph.Widgets.WidgetsFile.Load(theme, new List<string>());
-                        var w = file.Widgets.OfType<Glyph.Widgets.WeatherOptions>().FirstOrDefault(x => x.Name == wname) ?? file.Widgets.OfType<Glyph.Widgets.WeatherOptions>().FirstOrDefault();
-                        if (w == null) return;
-                        Glyph.Ui.Prompt.Ask("weather", new[] { ("Your city (e.g. London)", w.City) }, v =>
+                        var rest = arg[5..];
+                        int bar = rest.IndexOf('|');   // theme names are folder names, which can't hold '|'
+                        var themeName = bar >= 0 ? rest[..bar] : Glyph.Ui.Prompt.Theme?.Name;
+                        var wname = bar >= 0 ? rest[(bar + 1)..] : rest;
+                        if (string.IsNullOrEmpty(themeName)) return;
+                        var current = Glyph.Widgets.WidgetsFile.CityOf(themeName, wname);
+                        if (current == null) return;
+                        Glyph.Ui.Prompt.Ask("weather", new[] { ("Your city (e.g. London)", current) }, v =>
                         {
-                            w.City = v[0]; w.Latitude = 0; w.Longitude = 0;
-                            file.Save(theme.Name);
+                            var city = v[0].Trim();
+                            if (city.Length == 0 || city == current.Trim()) return;   // nothing typed or unchanged: keep the place as it is
+                            if (!Glyph.Widgets.WidgetsFile.SetCity(themeName, wname, city, clearPlace: true))
+                                Glyph.Ui.Notice.Show("Weather", $"Glyph couldn't change the city in the theme “{themeName}” without rewriting its widgets.toml, so it left the file alone.\n\nSet the city in Settings > Shortcuts instead, or edit widgets.toml.", new[] { "OK" }, (_, _) => { });
                         });
                         return;
                     }

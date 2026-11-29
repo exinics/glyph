@@ -4,10 +4,11 @@ namespace Glyph.Ui;
 
 /// A small window in the theme's colours that says what's going on and offers a few choices (e.g. what to do
 /// about Wallpaper Engine), with an optional "remember my choice" box. Not modal: Glyph keeps running. One at a
-/// time; a new one replaces the open one. UI thread only.
+/// time: a new one waits until the open one is answered or closed (Dismiss drops them all). UI thread only.
 internal sealed class Notice : Form
 {
     static Notice? open;
+    static readonly Queue<Action> waiting = new();
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int v, int size);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, IntPtr extra);
@@ -15,12 +16,19 @@ internal sealed class Notice : Form
     /// `buttons`: labels, the first is the main one. `choose(index, remember)`; closing the window = the last button.
     public static void Show(string title, string message, string[] buttons, Action<int, bool> choose, string? remember = null)
     {
-        open?.Close();
+        if (open != null) { waiting.Enqueue(() => Show(title, message, buttons, choose, remember)); return; }
         var n = new Notice(title, message, buttons, choose, remember);
         open = n;
         n.Show();
         n.Activate();
         if (!SetForegroundWindow(n.Handle)) { keybd_event(0x12, 0, 0, IntPtr.Zero); keybd_event(0x12, 0, 2, IntPtr.Zero); SetForegroundWindow(n.Handle); }
+    }
+
+    /// Closes the open notice (as if closed = its last choice) and drops the ones waiting, e.g. when what they ask about changed.
+    public static void Dismiss()
+    {
+        waiting.Clear();
+        open?.Close();
     }
 
     bool answered;
@@ -73,6 +81,7 @@ internal sealed class Notice : Form
         {
             if (open == this) open = null;
             if (!answered) { answered = true; try { choose(buttons.Length - 1, false); } catch { } }   // closed = the last choice (the "leave it" one)
+            if (open == null && waiting.Count > 0) { var next = waiting.Dequeue(); var ui = SynchronizationContext.Current; if (ui != null) ui.Post(_ => next(), null); else next(); }   // once this window is gone
         };
     }
 }
