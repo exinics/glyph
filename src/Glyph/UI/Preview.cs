@@ -53,14 +53,21 @@ internal sealed class Preview : IDisposable
     public void Replay() { replay = true; dirty = true; wake.Set(); }
     public void SetMouse(PointF p) { lock (gate) mouse = p; if (Animate) wake.Set(); }
 
-    static RectangleF TaskbarCut(Rectangle screen)
+    /// Which edge of a w*h screen a strip runs along.
+    static string EdgeOf(RectangleF r, float w, float h)
     {
-        var tb = Glyph.Data.Tray.ExplorerTray();
-        if (tb == IntPtr.Zero || !Native.IsWindowVisible(tb) || !Native.GetWindowRect(tb, out var r)) return RectangleF.Empty;
-        var rr = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
-        rr.Intersect(screen);
-        return rr.Width > 0 && rr.Height > 0 && rr.Height < screen.Height / 3 ? rr : RectangleF.Empty;
+        if (r.Width >= r.Height) return Math.Abs(r.Bottom - h) <= Math.Abs(r.Top) ? "bottom" : "top";
+        return Math.Abs(r.Left) <= Math.Abs(r.Right - w) ? "left" : "right";
     }
+
+    /// `area` less a strip along one edge of a w*h screen.
+    static RectangleF Cut(RectangleF area, RectangleF strip, float w, float h) => EdgeOf(strip, w, h) switch
+    {
+        "bottom" => RectangleF.FromLTRB(area.Left, area.Top, area.Right, Math.Min(area.Bottom, strip.Top)),
+        "top" => RectangleF.FromLTRB(area.Left, Math.Max(area.Top, strip.Bottom), area.Right, area.Bottom),
+        "left" => RectangleF.FromLTRB(Math.Max(area.Left, strip.Right), area.Top, area.Right, area.Bottom),
+        _ => RectangleF.FromLTRB(area.Left, area.Top, Math.Min(area.Right, strip.Left), area.Bottom),
+    };
 
     void Run()
     {
@@ -107,20 +114,32 @@ internal sealed class Preview : IDisposable
 
                 // the usable area: screen minus the taskbar and the bar's strip. Everything in Info is in layout
                 // pixels (the units widgets.toml uses: screen pixels ÷ scale for smooth themes)
+                // like the desktop's work area: the screen less the strips Windows' taskbars keep on it (a second
+                // screen's own taskbar too, and a hidden taskbar's still-kept strip), then less the bar's strip
+                var cuts = Taskbar.Reserved(screen);
                 var area = new RectangleF(0, 0, W, H);
-                var tb = TaskbarCut(screen);
-                if (!tb.IsEmpty)
+                var bo = bar.O;
+                bool barOn = bar.Enabled && barHere;
+                string barEdge = bo.Position is "bottom" or "left" or "right" ? bo.Position : "top";
+                RectangleF? keptOnBarEdge = null;   // a hidden taskbar's strip on the bar's edge: the bar sits in it
+                foreach (var (strip, hidden) in cuts)
                 {
-                    tb.Offset(-screen.X, -screen.Y);
-                    if (tb.Y <= 0) { area.Y += tb.Height; area.Height -= tb.Height; } else area.Height -= tb.Height;
+                    var r = new RectangleF(strip.X - screen.X, strip.Y - screen.Y, strip.Width, strip.Height);
+                    if (hidden && barOn && bo.ReserveSpace && EdgeOf(r, W, H) == barEdge) { keptOnBarEdge = r; continue; }
+                    area = Cut(area, r, W, H);
                 }
                 var areaL = new RectangleF(area.X / vs, area.Y / vs, area.Width / vs, area.Height / vs);
                 var info = new Info { W = (int)MathF.Round(W / vs), H = (int)MathF.Round(H / vs), Problems = comp.Problems.ToList() };
-                var bo = bar.O;
-                if (bar.Enabled && barHere)
+                if (barOn)
                 {
                     info.BarOn = true;
                     (info.BarRect, areaL) = bo.PlaceIn(areaL);
+                    if (keptOnBarEdge is RectangleF k)
+                    {
+                        // the strip stays kept even where the bar is thinner than it
+                        var kl = new RectangleF(k.X / vs, k.Y / vs, k.Width / vs, k.Height / vs);
+                        areaL = RectangleF.Intersect(areaL, Cut(new RectangleF(0, 0, info.W, info.H), kl, info.W, info.H));
+                    }
                 }
                 info.Area = areaL;
                 area = new RectangleF(areaL.X * vs, areaL.Y * vs, areaL.Width * vs, areaL.Height * vs);
@@ -145,7 +164,7 @@ internal sealed class Preview : IDisposable
                         if (w.Opt == null) continue;
                         var r = Glyph.Widgets.Widget.PlaceholderFor(w.Opt, comp.Env.Area);
                         info.Widgets.Add((w.FileIndex, r, w.Opt.Type));
-                        info.Parts.Add((w.FileIndex, new Glyph.Widgets.Part("Box", r, new[] { "Placement", "Box", "Link", "*own" }, "Frame")));
+                        info.Parts.Add((w.FileIndex, new Glyph.Widgets.Part("Box", r, new[] { "Placement", "Box", "Transform", "Link", "Glow & halo", "*own" }, "Frame")));
                         lock (target)
                             using (var g = Graphics.FromImage(target))
                             using (var pen = new Pen(Color.FromArgb(200, 200, 200, 200), Math.Max(1, vs)) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })

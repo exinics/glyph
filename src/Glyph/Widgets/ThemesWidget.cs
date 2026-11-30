@@ -95,7 +95,7 @@ internal sealed class ThemesWidget : Widget
 
     public override IEnumerable<Part> Parts()
     {
-        yield return new Part("Box", Bounds, new[] { "Placement", "Box", "Themes" }, "Frame");
+        yield return new Part("Box", Bounds, new[] { "Placement", "Box", "Themes", "Transform", "Glow & halo" }, "Frame");
         foreach (var r in cards) yield return new Part("Theme card", r, new[] { "Themes" }, "CardFrame");
     }
 

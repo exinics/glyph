@@ -70,7 +70,7 @@ internal abstract class PanelWidget : Widget
     {
         if (!visible || root == null || Bounds.IsEmpty) yield break;
         var own = new[] { "*own", "Colours" };
-        yield return new Part("Box", Bounds, new[] { "Placement", "Box", "Panel", "Link", "Glow & halo" }, P.Panel ? "Frame" : "");
+        yield return new Part("Box", Bounds, new[] { "Placement", "Box", "Panel", "Transform", "Link", "Glow & halo" }, P.Panel ? "Frame" : "");
         var env = layoutEnv;
         if (env == null) yield break;
         var content = PxRect(root, env);

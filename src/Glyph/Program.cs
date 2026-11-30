@@ -4,6 +4,9 @@ namespace Glyph;
 
 internal static class Program
 {
+    /// Started by signing in to Windows (the sign-in task passes --autostart), not by hand.
+    public static bool AtSignIn;
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -40,7 +43,9 @@ internal static class Program
             if (args.Length > 0 && args[0] == "--convert") return Glyph.Convert.ConvertCommand.Run(args);
             if (args.Length > 0 && args[0] == "--settings")
             {
-                using var one = new Mutex(true, @"Local\Glyph.Settings", out bool firstSettings);
+                // one settings window per config folder (a test copy with GLYPH_HOME gets its own)
+                var settingsMutex = @"Local\Glyph.Settings" + (Environment.GetEnvironmentVariable("GLYPH_HOME") is { Length: > 0 } ? "." + System.Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(Paths.Home.ToLowerInvariant())))[..12] : "");
+                using var one = new Mutex(true, settingsMutex, out bool firstSettings);
                 if (!firstSettings) { BringToFront("Glyph settings"); return 0; }
                 Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
                 Application.EnableVisualStyles();
@@ -68,7 +73,8 @@ internal static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.ThreadException += (_, e) => Log.Write("ui error: " + e.Exception);
-        Log.Write($"start, home = {Paths.Home}");
+        AtSignIn = args.Contains("--autostart");
+        Log.Write($"start, home = {Paths.Home}{(AtSignIn ? ", at sign-in" : "")}");
         Application.Run(new App());
         return 0;
     }

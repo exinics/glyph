@@ -59,7 +59,7 @@ internal abstract class Widget : IDisposable
     /// The mouse wheel over it. Returns true if it used it.
     public virtual bool Wheel(float x, float y, int delta, WidgetEnv e) => false;
     /// The parts the Design page can pick (smallest under the mouse wins).
-    public virtual IEnumerable<Part> Parts() => new[] { new Part("Box", Bounds, new[] { "Placement", "Box", "Link", "*own" }, "Frame") };
+    public virtual IEnumerable<Part> Parts() => new[] { new Part("Box", Bounds, new[] { "Placement", "Box", "Transform", "Link", "Glow & halo", "*own" }, "Frame") };
 
     /// True if the point is on this panel (empty desktop otherwise: clicks and drags there go to the background).
     public virtual bool Covers(float x, float y) => Bounds.Contains(x, y);

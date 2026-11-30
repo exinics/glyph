@@ -79,6 +79,29 @@ internal static class Taskbar
     static bool ToHide(IntPtr b) => Where != "bar" || OnBarScreen(b);
     static bool Waiting { get { lock (gate) return Where == "bar" && barScreens == null; } }
 
+    /// The strips Windows' taskbars keep free on `screen` right now (screen pixels), as the work area the desktop lays
+    /// out in sees them: a shown taskbar (unless it auto-hides: then it keeps nothing), and a taskbar Glyph hid that
+    /// still keeps its strip (`hidden`). The Design page's preview uses this to lay out like the desktop does.
+    public static List<(Rectangle strip, bool hidden)> Reserved(Rectangle screen)
+    {
+        var list = new List<(Rectangle, bool)>();
+        try
+        {
+            bool autoHide = AutoHide;
+            foreach (var b in Bars())
+            {
+                if (!Native.GetWindowRect(b, out var r) || ScreenOf(b) != screen) continue;
+                var rr = Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+                rr.Intersect(screen);
+                if (rr.Width <= 0 || rr.Height <= 0 || Math.Min(rr.Width, rr.Height) > Math.Max(screen.Width, screen.Height) / 3) continue;
+                if (Native.IsWindowVisible(b)) { if (!autoHide) list.Add((rr, false)); }
+                else if (HiddenStrip(screen) is Rectangle hs) list.Add((hs, true));
+            }
+        }
+        catch { }
+        return list;
+    }
+
     /// While a hidden taskbar still keeps its strip free (Windows' auto-hide is off because another screen's taskbar
     /// stays as it is): that strip on `screen`, in screen pixels. The bar on the same edge moves into it.
     public static Rectangle? HiddenStrip(Rectangle screen)

@@ -82,6 +82,10 @@ internal sealed partial class SettingsForm : Form
         Width = 1440; Height = 880; MinimumSize = new Size(980, 640);
         StartPosition = FormStartPosition.CenterScreen;
         Font = Dark.UiFont;
+        // sizes in this file are for 100% display scaling: grow them with the display's scale (and when the window
+        // moves to a screen with another scale), so text never outgrows the boxes it sits in
+        AutoScaleDimensions = new SizeF(96F, 96F);
+        AutoScaleMode = AutoScaleMode.Dpi;
         try { Icon = Icon.ExtractAssociatedIcon(Paths.Exe); } catch { }
 
         app = AppSettings.Load(new List<string>());
@@ -175,6 +179,10 @@ internal sealed partial class SettingsForm : Form
         foreach (var (k, b) in navButtons) { StyleNav(b, k == key); b.Invalidate(); }
         header.Text = (string)pages[key].Tag!;
         editing.Visible = key is "Look" or "Wallpaper" or "Bar" or "Widgets" or "Design" or "Variables" or "Frames";
+        // the page fills what the header lines leave: lay it out again now (it could keep the place it had while the
+        // "Editing theme" line was hidden, and then sit under that line)
+        content.PerformLayout();
+        pages[key].PerformLayout();
         if (key == "Frames" && IsHandleCreated) BeginInvoke(PreviewFrame);
         if (IsHandleCreated) BeginInvoke(PlaceSplits);
         if (key == "Design") { StartPreview(); Select(sel); RefreshSwatches(); } else StopPreview();
@@ -198,13 +206,21 @@ internal sealed partial class SettingsForm : Form
         {
             int size = c.Orientation == Orientation.Vertical ? c.Width : c.Height;
             if (placed.Contains(c) || !c.Visible || size <= 0) continue;
-            try { c.SplitterDistance = d < 0 ? size + d : d; placed.Add(c); } catch { }
+            int dd = (int)Math.Round(d * DeviceDpi / 96f);   // distances are for 100% scaling
+            try { c.SplitterDistance = dd < 0 ? size + dd : dd; placed.Add(c); } catch { }
         }
     }
 
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        // scaled up for a high-scale display, the window may not fit on it any more
+        var wa = Screen.FromControl(this).WorkingArea;
+        if (Width > wa.Width || Height > wa.Height)
+        {
+            Width = Math.Min(Width, wa.Width); Height = Math.Min(Height, wa.Height);
+            Location = new Point(wa.X + (wa.Width - Width) / 2, wa.Y + (wa.Height - Height) / 2);
+        }
         PlaceSplits();
     }
 
@@ -233,6 +249,8 @@ internal sealed partial class SettingsForm : Form
         l.SizeChanged += (_, _) => Fit();
         l.TextChanged += (_, _) => Fit();
         l.FontChanged += (_, _) => Fit();
+        l.VisibleChanged += (_, _) => Fit();
+        l.ParentChanged += (_, _) => Fit();
         return l;
     }
 
@@ -293,6 +311,7 @@ internal sealed partial class SettingsForm : Form
         variables = Glyph.Data.Variables.LoadList(name, problems);
         RefreshVariables();
         DesignThemeChanged();
+        if (!restoring) ResetHistory();
         int i = themeList.Items.IndexOf(Display(name));
         if (i >= 0 && themeList.SelectedIndex != i) { loading = true; themeList.SelectedIndex = i; loading = false; }
         if (problems.Count > 0) status.Text = "Note: " + problems[0];
@@ -386,6 +405,7 @@ internal sealed partial class SettingsForm : Form
                 if (dirtyVariables) { Glyph.Data.Variables.Save(themeName, variables); Glyph.Data.Variables.Use(variables); dirtyVariables = false; }
                 SaveFrames();
                 preview?.Reload();
+                Record();   // a step Ctrl+Z can go back to
             }
             if (dirtyShortcuts) { ShortcutStore.Groups = groups.ToList(); ShortcutStore.Save(shortcuts); dirtyShortcuts = false; }
             if (dirtyHotkeys) { HotkeyStore.Save(hotkeys); dirtyHotkeys = false; }

@@ -104,7 +104,7 @@ internal sealed class TogglesWidget : Widget
 
     public override IEnumerable<Part> Parts()
     {
-        yield return new Part("Box", Bounds, new[] { "Placement", "Box", "Toggles" }, "Frame");
+        yield return new Part("Box", Bounds, new[] { "Placement", "Box", "Toggles", "Transform", "Glow & halo" }, "Frame");
         foreach (var r in rects) yield return new Part("Button", r, new[] { "Toggles" }, "ButtonFrame");
     }
 

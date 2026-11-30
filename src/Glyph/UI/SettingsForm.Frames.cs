@@ -16,6 +16,15 @@ internal sealed partial class SettingsForm
     SoftCanvas? soft;
     bool dirtyFrames;
     readonly System.Windows.Forms.Timer frameTimer = new() { Interval = 60 };
+    readonly CheckBox frameAll = new() { Text = "Show every option (patterns, brackets, ticks, title strips…)", AutoSize = true, Dock = DockStyle.Top, Padding = new Padding(2, 6, 0, 6) };
+
+    /// The selected frame in the options list: the common options, or all of them.
+    void ShowFrameOptions()
+    {
+        if (frameList.SelectedItem is not FrameOptions f) { frameGrid.SelectedObject = null; return; }
+        frameGrid.SelectedObject = frameAll.Checked ? f : new PropsView(f, p => p.Name == nameof(FrameOptions.Name) || CommonFrame.Contains(p.Name));
+        frameGrid.ExpandAllGridItems();
+    }
 
     /// Starting points for a new frame.
     static readonly (string name, Func<FrameOptions> make)[] FramePresets =
@@ -40,7 +49,7 @@ internal sealed partial class SettingsForm
         Btn(buttons, "Duplicate", () => { if (frameList.SelectedItem is FrameOptions f) { var c = Binder.Clone(f); c.Name = UniqueFrameName(f.Name); AddFrame(c); } });
         Btn(buttons, "Remove", () => { if (frameList.SelectedItem is FrameOptions f) { theme.Frames.Remove(f); AfterFrames(null); } });
         split.Panel1.Controls.Add(frameList);
-        split.Panel1.Controls.Add(Hint("Box designs for this theme. Widgets, bar modules, buttons, the launcher and window frames pick one by name (their Frame option).", 64));
+        split.Panel1.Controls.Add(Hint("Box designs for this theme. Widgets, bar modules, buttons, the launcher and window frames pick one by name. Quickest: on the Design page, right-click a widget > Frame.", 64));
         split.Panel1.Controls.Add(buttons);
 
         var right = Split(330, true);
@@ -59,9 +68,11 @@ internal sealed partial class SettingsForm
         top.Controls.Add(frameUse);
         right.Panel1.Controls.Add(top);
         right.Panel2.Controls.Add(frameGrid);
+        right.Panel2.Controls.Add(frameAll);
+        frameAll.CheckedChanged += (_, _) => ShowFrameOptions();
         split.Panel2.Controls.Add(right);
 
-        frameList.SelectedIndexChanged += (_, _) => { if (!loading) { frameGrid.SelectedObject = frameList.SelectedItem; PreviewFrame(); } };
+        frameList.SelectedIndexChanged += (_, _) => { if (!loading) { ShowFrameOptions(); PreviewFrame(); } };
         frameGrid.PropertyValueChanged += (_, e) =>
         {
             dirtyFrames = true; Changed(ref dirtyFrames);
@@ -94,6 +105,7 @@ internal sealed partial class SettingsForm
     {
         FrameNameConverter.Names = theme.Frames.Select(f => f.Name).Prepend("auto").Prepend("none").ToArray();
         RefreshList(frameList, theme.Frames, select, frameGrid);
+        ShowFrameOptions();
         if (mark) Changed(ref dirtyFrames);
         PreviewFrame();
     }
@@ -101,7 +113,8 @@ internal sealed partial class SettingsForm
     void RefreshFrames()
     {
         FrameNameConverter.Names = theme.Frames.Select(f => f.Name).Prepend("auto").Prepend("none").ToArray();
-        RefreshList(frameList, theme.Frames, null, frameGrid);
+        RefreshList(frameList, theme.Frames, frameList.SelectedItem as FrameOptions, frameGrid);
+        ShowFrameOptions();
         PreviewFrame();
     }
 

@@ -179,3 +179,24 @@ internal sealed class PartView : CustomTypeDescriptor
         }
     }
 }
+
+/// Some of an object's options, picked by property name (the Design page's Basics list, the Frames page's common options).
+internal sealed class PropsView : CustomTypeDescriptor
+{
+    readonly object target;
+    readonly Func<PropertyDescriptor, bool> keep;
+    public PropsView(object target, Func<PropertyDescriptor, bool> keep) : base(TypeDescriptor.GetProvider(target).GetTypeDescriptor(target))
+    {
+        this.target = target;
+        this.keep = keep;
+    }
+    public object Target => target;
+    public override PropertyDescriptorCollection GetProperties() => GetProperties(null);
+    public override PropertyDescriptorCollection GetProperties(Attribute[]? a) =>
+        new(base.GetProperties(a).Cast<PropertyDescriptor>().Where(keep).ToArray(), true);
+    public override object? GetPropertyOwner(PropertyDescriptor? pd) => target;
+
+    /// True for an option that picks a frame by name.
+    public static bool IsFrame(PropertyInfo p) => p.PropertyType == typeof(string)
+        && p.GetCustomAttribute<TypeConverterAttribute>()?.ConverterTypeName.Contains(nameof(FrameNameConverter)) == true;
+}

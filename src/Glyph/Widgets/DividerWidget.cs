@@ -94,5 +94,5 @@ internal sealed class DividerWidget : Widget
     }
 
     public override string Signature(WidgetEnv e) => "";
-    public override IEnumerable<Part> Parts() => new[] { new Part("Line", RectangleF.Inflate(Bounds, 0, Math.Max(0, (8 - Bounds.Height) / 2)), new[] { "Divider", "Placement" }) };
+    public override IEnumerable<Part> Parts() => new[] { new Part("Line", RectangleF.Inflate(Bounds, 0, Math.Max(0, (8 - Bounds.Height) / 2)), new[] { "Divider", "Placement", "Transform" }) };
 }

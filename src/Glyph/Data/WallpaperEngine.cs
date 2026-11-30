@@ -33,6 +33,21 @@ internal static class WallpaperEngine
 
     public static bool Installed => Root != null;
 
+    /// Wallpaper Engine is set to start with Windows (its own setting, "autostart" in its config.json).
+    public static bool StartsWithWindows
+    {
+        get
+        {
+            if (Environment.GetEnvironmentVariable("GLYPH_TEST_WE_AUTOSTART") == "1") return true;   // testing the wait at sign-in
+            try
+            {
+                var f = Root is string r ? Path.Combine(r, "config.json") : null;
+                return f != null && File.Exists(f) && System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), "\"autostart\"\\s*:\\s*true");
+            }
+            catch { return false; }
+        }
+    }
+
     static string Exe => Path.Combine(Root!, Environment.Is64BitOperatingSystem && File.Exists(Path.Combine(Root!, "wallpaper64.exe")) ? "wallpaper64.exe" : "wallpaper32.exe");
 
     static IEnumerable<string> SteamLibraries()

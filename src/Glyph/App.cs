@@ -461,6 +461,7 @@ internal sealed class App : ApplicationContext
     void CheckWallpaperEngine(AppSettings s)
     {
         if (!Glyph.Data.WallpaperEngine.Installed) return;
+        if (WaitingForWallpaperEngine()) return;
         var want = engine.EngineWallpapers;
         var planKey = string.Join(";", engine.Plan.Select(p => p.screen.Number)) + "|" + s.Theme + "|" + string.Join(";", want.Select(w => $"{w.screen.Number}={w.item.Id}"));
         if (planKey == wePlanKey) return;
@@ -475,6 +476,38 @@ internal sealed class App : ApplicationContext
         }
         AskThemes(s);
         AskHidden(s);
+    }
+
+    // Signing in starts Glyph and Wallpaper Engine (when it's set to start with Windows) at about the same time, and
+    // Glyph is usually first: asking then would offer to start something that's about to start by itself. So Glyph
+    // waits for it (up to WeWaitLimit), lets it load its wallpapers, and only then looks at what to do.
+    bool weWaitDone;
+    System.Windows.Forms.Timer? weWait;
+    const double WeWaitLimit = 120, WeSettle = 8;
+
+    /// True while waiting for Wallpaper Engine's own start after sign-in (the check runs again when it's done).
+    bool WaitingForWallpaperEngine()
+    {
+        if (weWaitDone) return weWait != null;
+        weWaitDone = true;
+        if (!Program.AtSignIn || Glyph.Data.WallpaperEngine.Running || !Glyph.Data.WallpaperEngine.StartsWithWindows) return false;
+        Log.Write("wallpaper engine: starts with Windows but isn't running yet; waiting for it before asking anything");
+        var since = DateTime.UtcNow;
+        DateTime? seen = null;
+        weWait = new System.Windows.Forms.Timer { Interval = 1000 };
+        weWait.Tick += (_, _) =>
+        {
+            double waited = (DateTime.UtcNow - since).TotalSeconds;
+            if (seen == null && Glyph.Data.WallpaperEngine.Running) { seen = DateTime.UtcNow; Log.Write($"wallpaper engine: started after {waited:0} s"); }
+            bool settled = seen != null && (DateTime.UtcNow - seen.Value).TotalSeconds >= WeSettle;
+            if (!settled && waited < WeWaitLimit) return;
+            if (!settled) Log.Write($"wallpaper engine: not started after {WeWaitLimit:0} s; asking now");
+            weWait!.Stop(); weWait.Dispose(); weWait = null;
+            wePlanKey = null;   // look again, with what it shows now
+            CheckWallpaperEngine(AppSettings.Load(new List<string>()));
+        };
+        weWait.Start();
+        return true;
     }
 
     /// 1. Themes that show a Wallpaper Engine wallpaper it isn't showing.

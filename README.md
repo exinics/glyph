@@ -185,6 +185,26 @@ Glyph\
   mouse wins. `PartView` = an ICustomTypeDescriptor showing only some categories (owner = the real object). `Friendly`
   registers a TypeDescriptionProvider on every option class in the settings process only: category order (leading tabs),
   spaced names, On/Off, colour swatches (`Swatch.Resolve`), read-only properties hidden.
+- **Design page editing** (`UI\SettingsForm.Design.cs`, `.Basics.cs`, `.Undo.cs`): the right side has **Basics** (a
+  row per frame option of the picked widget / bar / module, found by `FrameNameConverter`: drop-down, Edit = the frame's
+  common options right there (`CommonFrame`, "Show every frame option" for the rest) with what else uses it, Copy = a
+  copy just for that part; pointing at a row lights its part on the preview; then anchor (changing it keeps the widget in
+  place), offsets, size, stretch, animations, and a `PropsView` grid of the type's own options) and **Advanced** (the
+  old Properties / Look / Animations panes). Right-click on the preview = Frame ▸ (per part), duplicate, delete,
+  order, hide, add a widget there. Snapping: moves / resizes / drawing snap within ~7 view px to the usable area's
+  and the screen's edges and middles and to other widgets' edges and middles (cyan guides), else to the grid picker;
+  Alt = free, Shift = keep in line; arrows nudge 1 (Shift 10), Delete, Ctrl+D, Esc. Undo: after every save the theme
+  folder's toml files are kept (`history`, 80 steps, unchanged files shared); Ctrl+Z / Ctrl+Y (not while typing in a
+  box) write the previous set back and reload it, keeping the picked widget. Shortcuts, hotkeys, glyph.toml aren't
+  undone.
+- **Preview work area** (`Taskbar.Reserved`, `Preview.Cut`): the preview lays out like the desktop's work area: the
+  screen less every shown taskbar on it (main or `Shell_SecondaryTrayWnd`, nothing while auto-hide is on), less a
+  hidden taskbar's still-kept strip (the bar sits in it when on that edge), then the bar's strip. Before, only the main
+  taskbar was cut, so a second screen with its own taskbar, an auto-hidden one (2 px) or a kept strip put widgets in
+  the editor a strip away from the desktop.
+- **Settings scaling**: the form uses `AutoScaleMode.Dpi` (sizes in the code are for 100 %), splitter distances scale
+  by `DeviceDpi`, it shrinks to fit the screen, and pages re-lay out when the "Editing theme" line shows or hides (a
+  help line could end up under it).
 - **Tray** (`Data\Tray.cs`, bar module `tray`): a hidden top-most `Shell_TrayWnd` window on its own thread ("Glyph tray",
   started by the first tray module, closed on quit) so `Shell_NotifyIcon` (WM_COPYDATA dwData 1: signature, NIM_*,
   NOTIFYICONDATA with 32-bit handles; offsets in the file) reaches Glyph; every message (also appbar dwData 0 and
@@ -195,6 +215,11 @@ Glyph\
   `collapse = true` folds the icons behind an arrow button (action `bar:tray`, handled by `BarScene.Local` on the
   render thread so it redraws at once); `always_shown` stay out, `close_after` folds them `BarScene.Tick` seconds after
   WM_MOUSELEAVE. The button sits on the group's anchored side (end for Right) so it doesn't move as the icons open.
+- **Waiting for Wallpaper Engine at sign-in** (`App.WaitingForWallpaperEngine`): started by the sign-in task
+  (`--autostart` = `Program.AtSignIn`) while Wallpaper Engine is set to start with Windows (`"autostart": true` in its
+  config.json, `WallpaperEngine.StartsWithWindows`) but isn't running yet, the first check waits: polled every second,
+  8 s after its process appears (its wallpapers loading), at most 120 s, then the check runs as usual. Test:
+  env `GLYPH_TEST_WE_AUTOSTART=1` + start Glyph with `--autostart`.
 - **Wallpaper Engine** (`Data\WallpaperEngine.cs`, backdrop type `wallpaper_engine`, `App.CheckWallpaperEngine`): finds
   Steam libraries and the wallpapers (workshop/content/431960, projects/myprojects, defaultprojects). Glyph acts on it
   ONLY when it starts or the per-screen theme plan changes (never on ordinary reloads), and asks/says what it does
